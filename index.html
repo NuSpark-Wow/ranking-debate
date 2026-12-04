@@ -208,12 +208,22 @@ input.txt:focus,textarea.txt:focus{outline:2px solid var(--amber);border-color:t
 @media(max-width:520px){.s2{left:13%}.s3{left:87%}.seat{width:92px}.seat .av{width:52px;height:52px;font-size:24px}.seat b{font-size:13px}.seat small{font-size:11px}}
 
 /* chalkboard */
-.board{background:var(--chalk);border:12px solid #6a4225;border-radius:10px;box-shadow:inset 0 0 50px rgba(0,0,0,.5),0 12px 30px rgba(0,0,0,.45);padding:14px;color:var(--chalkInk);display:flex;flex-direction:column;max-height:640px}
+.board{background:var(--chalk);border:12px solid #6a4225;border-radius:10px;box-shadow:inset 0 0 50px rgba(0,0,0,.5),0 12px 30px rgba(0,0,0,.45);padding:14px;color:var(--chalkInk);display:flex;flex-direction:column;max-height:900px;align-self:start}
 .board h3{margin:0;font-size:22px;color:#fff;text-align:center}
 .board .intro{font-size:13px;color:#cfd3cc;text-align:center;margin:4px 0 10px}
 .tabs{display:flex;gap:6px;margin-bottom:8px}
 .tab{flex:1;background:transparent;border:1px dashed #87918a;color:#cfd3cc;border-radius:8px;padding:7px;font-family:Caveat,cursive;font-size:21px;font-weight:700}
 .tab.on{background:rgba(255,255,255,.08);color:#fff;border-style:solid}
+.tab small{display:block;font-family:Inter,sans-serif;font-size:12px;font-weight:600;color:#aab0a9;line-height:1.2}
+.tab.on small{color:var(--candle)}
+.listHelp{background:rgba(255,255,255,.06);border:1px dashed #87918a;border-radius:10px;padding:9px 12px;font-size:13.5px;line-height:1.45;color:#e6e8e2;margin-bottom:8px}
+.listHelp b{color:var(--candle)}
+.badge{display:inline-block;font-family:Inter,sans-serif;font-size:11px;font-weight:800;border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:middle;letter-spacing:.3px}
+.badge.same{background:#33403a;color:#cfd3cc}.badge.up{background:#1f4a35;color:#a9e3bb}.badge.down{background:#4a2420;color:#ffb3a3}.badge.only{background:#4a3a14;color:var(--candle)}.badge.won{background:var(--amber);color:#2a1a10}
+.boardCap{font-size:13px;color:#cfd3cc;text-align:center;margin:2px 0 8px}
+.howCard{background:var(--chalk);border:2px dashed #87918a;border-radius:14px;padding:12px 14px;color:#eeeae0;font-size:14px;line-height:1.5}
+.howCard h4{margin:0 0 6px;font-family:'IM Fell English SC',Georgia,serif;font-weight:400;font-size:19px;color:#fff}
+.howCard b{color:var(--candle)}
 .list{list-style:none;margin:0;padding:0;overflow:auto;flex:1}
 .list li{display:flex;gap:10px;align-items:flex-start;padding:6px 4px;border-bottom:1px dashed rgba(238,234,224,.18);border-radius:6px}
 .list li.flash{animation:flash 2.2s}
@@ -367,7 +377,8 @@ pre.prompt{white-space:pre-wrap;background:#1f140c;border:1px solid var(--line);
       <div class="board" id="board">
         <h3 id="boardTitle">Tonight's Specials</h3>
         <div class="intro" id="boardIntro"></div>
-        <div class="tabs"><button class="tab on" type="button" data-tab="panel">The Panel's List</button><button class="tab" type="button" data-tab="mine">Your List</button></div>
+        <div class="tabs"><button class="tab on" type="button" data-tab="panel">The Panel's List<small>Their ranking</small></button><button class="tab" type="button" data-tab="mine">Your List<small id="mineSub">Your ranking</small></button></div>
+        <div class="listHelp" id="listHelp"></div>
         <ol class="list" id="list"></ol>
         <div class="boardFoot" id="boardFoot"></div>
       </div>
@@ -412,7 +423,7 @@ const CATS = [
 ];
 
 // ===================== STATE =====================
-const S = { topic:"", size:10, seats:[], list:[], mine:[], history:[], title:"", intro:"", tab:"panel", voice:true, voiceOk:true, target:"", busy:false, report:null, reportLong:false, lastSpeaker:"" };
+const S = { won:{}, topic:"", size:10, seats:[], list:[], mine:[], history:[], title:"", intro:"", tab:"panel", voice:true, voiceOk:true, target:"", busy:false, report:null, reportLong:false, lastSpeaker:"" };
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 const md = s => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
@@ -455,7 +466,7 @@ $("topic").addEventListener("keydown", e => { if (e.key === "Enter") $("startBtn
 // ===================== BEGIN =====================
 async function begin(topic){
   stopAll();
-  S.topic = topic; S.list = []; S.mine = []; S.history = []; S.report = null; S.target = ""; S.lastSpeaker = ""; S.tab = "panel";
+  S.topic = topic; S.won = {}; S.list = []; S.mine = []; S.history = []; S.report = null; S.target = ""; S.lastSpeaker = ""; S.tab = "panel";
   show("debate");
   $("feed").innerHTML = ""; $("list").innerHTML = ""; $("boardTitle").textContent = "Tonight's Specials"; $("boardIntro").textContent = ""; $("boardFoot").textContent = "";
   $("feltTitle").textContent = topic;
@@ -470,6 +481,7 @@ async function begin(topic){
     $("boardTitle").textContent = S.title || ("Top " + S.size); $("boardIntro").innerHTML = md(S.intro); $("feltTitle").textContent = S.title || topic;
     drawList();
     S.history.push({ who:"The list", text: S.list.map((x, i) => `#${i + 1} ${x.name}`).join(", ") });
+    howCard();
     say(r.panel || []);
   } catch (e) { setBusy(false); showErr("debateErr", errText(e) + " Use Restart to try again."); }
 }
@@ -496,11 +508,29 @@ document.querySelectorAll(".tab").forEach(t => t.onclick = () => { S.tab = t.dat
 function paintTabs(){ document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.tab === S.tab)); }
 function drawList(flashName){
   const mine = S.tab === "mine", arr = mine ? S.mine : S.list;
-  $("list").innerHTML = arr.map((x, i) => `<li data-i="${i}"${flashName && sameName(x.name, flashName) ? ' class="flash"' : ""}><div class="rk">${i + 1}</div><div class="it"><div class="nm">${esc(x.name)}</div>${x.why ? `<div class="why">${md(x.why)}</div>` : ""}${x.fact ? `<div class="fact">${esc(x.fact)}</div>` : ""}</div>${mine ? `<div class="mv"><button type="button" data-m="up" aria-label="Move up"${i === 0 ? " disabled" : ""}>▲</button><button type="button" data-m="down" aria-label="Move down"${i === arr.length - 1 ? " disabled" : ""}>▼</button><button type="button" data-m="cut" aria-label="Cut from your list">✕</button></div>` : ""}</li>`).join("");
+  $("list").innerHTML = arr.map((x, i) => `<li data-i="${i}"${flashName && sameName(x.name, flashName) ? ' class="flash"' : ""}><div class="rk">${i + 1}</div><div class="it"><div class="nm">${esc(x.name)}${badgeFor(x, i, mine)}</div>${x.why ? `<div class="why">${md(x.why)}</div>` : ""}${x.fact ? `<div class="fact">${esc(x.fact)}</div>` : ""}</div>${mine ? `<div class="mv"><button type="button" data-m="up" aria-label="Move up"${i === 0 ? " disabled" : ""}>▲</button><button type="button" data-m="down" aria-label="Move down"${i === arr.length - 1 ? " disabled" : ""}>▼</button><button type="button" data-m="cut" aria-label="Cut from your list">✕</button></div>` : ""}</li>`).join("");
+  const diffs = S.mine.filter((x, i) => findIdx(S.list, x.name) !== i).length + S.list.filter(x => findIdx(S.mine, x.name) < 0).length;
+  $("mineSub").textContent = diffs ? `Your ranking · ${diffs} pick${diffs === 1 ? "" : "s"} differ` : "Your ranking";
+  $("listHelp").innerHTML = mine
+    ? `<b>This is YOUR list.</b> It's your own answer, and nobody has to agree with it. Use <b>▲ ▼</b> to move a pick and <b>✕</b> to cut it. Picks you suggest with <b>What About…</b> land here automatically. The tags show how each pick compares to the panel's list. At <b>Last Call</b>, your list goes up against theirs.`
+    : `<b>This is THE PANEL'S list.</b> It's their ranking, and you can't edit it directly. To change it, you have to <b>win an argument</b>: convince <b>3 of the 4</b> panelists using Challenge, Debate Back or What About…, and the list updates. Picks you've changed get a <b>★ You changed this</b> tag. To make your own ranking, tap <b>Your List</b>.`;
   $("boardFoot").innerHTML = mine
-    ? `Move picks up or down, or cut them. Add new ones with <b>What About…</b> &nbsp;·&nbsp; <button class="linkish" type="button" id="resetMine">Reset to the panel's list</button>`
-    : `This is the panel's list. It only changes when 3 of the 4 panelists are convinced.`;
+    ? `<button class="linkish" type="button" id="resetMine">Start my list over from the panel's list</button>`
+    : `Rankings are opinions. The ✓ Proof facts are checked.`;
   const rm = $("resetMine"); if (rm) rm.onclick = () => { S.mine = S.list.map(x => ({ ...x })); drawList(); toast("Your list now matches the panel's"); };
+}
+// Tags that explain each pick: on Your List, compared with the panel; on the Panel's List, picks the visitor changed.
+function badgeFor(x, i, mine){
+  if (!mine) return S.won[norm(x.name)] ? `<span class="badge won">★ You changed this</span>` : "";
+  const j = findIdx(S.list, x.name);
+  if (j < 0) return `<span class="badge only">Only on your list</span>`;
+  if (j === i) return `<span class="badge same">Same as panel</span>`;
+  return j > i ? `<span class="badge up">▲ ${j - i} higher than panel</span>` : `<span class="badge down">▼ ${i - j} lower than panel</span>`;
+}
+function howCard(){
+  const d = document.createElement("div"); d.className = "howCard";
+  d.innerHTML = `<h4>📋 How the chalkboard works</h4>There are <b>two lists</b>, one on each tab.<br><b>The Panel's List</b> is the panel's ranking. It only changes when you convince <b>3 of the 4</b> panelists.<br><b>Your List</b> is your own ranking. Move, cut and add picks any way you like.<br>At <b>Last Call</b>, the two go side by side to see where you and the panel agree and where you split.`;
+  $("feed").appendChild(d);
 }
 $("list").onclick = e => {
   const b = e.target.closest("button[data-m]"); if (!b || S.tab !== "mine") return;
@@ -532,7 +562,9 @@ function applyChange(c){
     L.splice(i, 1);
     if (c.replace && c.replace.name) L.push({ name:c.replace.name, why:c.replace.why || "", fact:c.replace.fact || "" });
   }
-  S.tab = "panel"; paintTabs(); drawList(c.type === "remove" ? (c.replace && c.replace.name) : c.item);
+  const wonName = c.type === "remove" ? (c.replace && c.replace.name) : c.item;
+  if (wonName) S.won[norm(wonName)] = 1;
+  S.tab = "panel"; paintTabs(); drawList(wonName);
 }
 
 // ===================== YOUR MOVE =====================
@@ -658,8 +690,8 @@ async function lastCall(long){
     if (r.toasts && r.toasts.length && S.voice) say(r.toasts);
   } catch (e) { $("report").innerHTML = `<div class="err">${esc(errText(e))}</div><div class="tools"><button class="btn" type="button" onclick="lastCall(${long})">Try again</button><button class="btn ghost" type="button" onclick="backToTable()">Back to the Table</button></div>`; }
 }
-function boardHTML(title, arr){
-  return `<div class="board"><h3>${esc(title)}</h3><ol class="list">${arr.map((x, i) => `<li><div class="rk">${i + 1}</div><div class="it"><div class="nm">${esc(x.name)}</div></div></li>`).join("")}</ol></div>`;
+function boardHTML(title, arr, cap){
+  return `<div class="board"><h3>${esc(title)}</h3>${cap ? `<div class="boardCap">${esc(cap)}</div>` : ""}<ol class="list">${arr.map((x, i) => `<li><div class="rk">${i + 1}</div><div class="it"><div class="nm">${esc(x.name)}</div></div></li>`).join("")}</ol></div>`;
 }
 function drawReport(){
   const r = S.report; if (!r) return;
@@ -667,7 +699,7 @@ function drawReport(){
     <h2>🔔 ${esc(r.headline || "Last Call")}</h2>
     <div class="kick">${esc(S.title || S.topic)} · Your panel: ${S.seats.map(s => esc(s.name) + " (" + ROLES[s.role].name + ")").join(", ")}</div>
     ${(r.summary || []).map(p => `<p>${md(p)}</p>`).join("")}
-    <div class="duo">${boardHTML("The Panel's List", S.list)}${boardHTML("Your List", S.mine)}</div>
+    <div class="duo">${boardHTML("The Panel's List", S.list, "Where the panel ended up after your arguments")}${boardHTML("Your List", S.mine, "Your own final ranking")}</div>
     ${r.disagreements && r.disagreements.length ? `<h3 style="color:var(--candle);margin:6px 0 0">The Biggest Disagreements</h3><table class="dis"><tr><th>Pick</th><th>Panel</th><th>You</th><th>The heart of it</th></tr>${r.disagreements.map(d => `<tr><td><b>${esc(d.item)}</b></td><td>${esc(d.panel)}</td><td>${esc(d.you)}</td><td>${md(d.note)}</td></tr>`).join("")}</table>` : ""}
     ${r.agreements && r.agreements.length ? `<h3 style="color:var(--candle);margin:6px 0 4px">Everyone Agrees On</h3><ul>${r.agreements.map(a => `<li>${md(a)}</li>`).join("")}</ul>` : ""}
     ${r.toasts && r.toasts.length ? `<h3 style="color:var(--candle);margin:10px 0 4px">🍻 Closing Toasts</h3>${r.toasts.map(t => `<p><b>${esc(seatOf(t.role).name)}:</b> ${md(t.line)}</p>`).join("")}` : ""}
