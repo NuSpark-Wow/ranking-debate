@@ -1,0 +1,783 @@
+<!doctype html>
+<html lang="en">
+<head>
+<!-- LearnWow member pass (do not remove): gets the member pass from nusparklearnwow.com and shows the Join screen when a visitor runs out of tries -->
+<script>
+(function () {
+  if (window.__lwgate) return; window.__lwgate = 1;
+  var JOIN = "https://nusparklearnwow.com/join/", LOGIN = "https://nusparklearnwow.com/membership-login/";
+  var LW = { pass: null, vid: "" };
+  try { LW.vid = localStorage.getItem("lw_vid") || ""; if (!LW.vid) { LW.vid = (Date.now().toString(36) + Math.random().toString(36).slice(2, 12)); localStorage.setItem("lw_vid", LW.vid); } }
+  catch (e) { LW.vid = "s" + Math.random().toString(36).slice(2, 12); }
+  var okHost = /(^|\.)(nusparklearnwow|nusparkpublishing|nusparkmarketing)\.com$/;
+  var ready = new Promise(function (done) {
+    if (window.parent === window) return done();
+    var fin = false, end = function () { if (!fin) { fin = true; done(); } };
+    window.addEventListener("message", function (e) {
+      var d = e.data; if (!d || d.type !== "lw-pass") return;
+      try { if (!okHost.test(new URL(e.origin).hostname)) return; } catch (x) { return; }
+      LW.pass = d.pass || null;
+      if (d.vid && /^[a-z0-9]{6,40}$/i.test(d.vid)) LW.vid = "w" + d.vid;
+      end();
+    });
+    try { window.parent.postMessage({ type: "lw-pass-request" }, "*"); } catch (x) {}
+    setTimeout(end, 1500);
+  });
+
+  var lastAct = 0;
+  ["pointerdown", "keydown", "touchstart"].forEach(function (ev) { window.addEventListener(ev, function (e) { if (e.isTrusted) lastAct = Date.now(); }, true); });
+
+  var shown = false;
+  function show(j) {
+    if (shown) return; shown = true;
+    var reason = j && j.lwgate;
+    var title = reason === "budget" ? "You've reached this month's limit" : reason === "preview" ? "This is a members feature" : "You've used your tries";
+    var text = reason === "budget"
+      ? "Your membership has hit its monthly usage limit. It resets at the start of next month. Questions? Contact us at nusparklearnwow.com/support."
+      : "Join LearnWow to unlock all 40+ experiences. 7-day trial, then $29.99/month. Cancel anytime.";
+    var box = document.createElement("div");
+    box.setAttribute("style", "position:fixed;inset:0;z-index:2147483647;background:rgba(10,25,60,.72);display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif");
+    var btn = "display:inline-block;margin:6px;padding:14px 28px;border-radius:40px;font-weight:800;font-size:17px;text-decoration:none;";
+    box.innerHTML =
+      '<div style="background:#123166;color:#fff;max-width:440px;width:100%;border-radius:22px;padding:30px 26px;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.35)">' +
+      '<div style="font-size:40px;line-height:1;color:#F2B33D">&#10022;</div>' +
+      '<div style="font-size:24px;font-weight:800;margin:10px 0 8px">' + title + '</div>' +
+      '<div style="font-size:16px;line-height:1.5;opacity:.92;margin-bottom:18px">' + text + '</div>' +
+      (reason === "budget" ? "" : '<a target="_top" href="' + JOIN + '" style="' + btn + 'background:#F2B33D;color:#123166">Join Now</a>') +
+      '<a target="_top" href="' + LOGIN + '" style="' + btn + 'background:transparent;color:#fff;border:2px solid rgba(255,255,255,.6)">Member Log In</a>' +
+      '<div><button type="button" style="margin-top:10px;background:none;border:0;color:#cfd8ef;font-size:14px;cursor:pointer;text-decoration:underline">Keep looking around</button></div>' +
+      "</div>";
+    box.querySelector("button").onclick = function () { box.remove(); shown = false; };
+    (document.body || document.documentElement).appendChild(box);
+  }
+
+  // Tries left: a small note for visitors ("3 of 8 tries left"), plus a friendly heads-up on the last one.
+  var nudged = false;
+  function tries(left, total) {
+    if (!(left >= 0)) return;
+    var el = document.getElementById("lwTries");
+    if (!el) {
+      el = document.createElement("div"); el.id = "lwTries";
+      el.setAttribute("style", "position:fixed;left:12px;bottom:12px;z-index:2147483646;background:#123166;color:#fff;border:2px solid #F2B33D;border-radius:999px;padding:7px 12px 7px 14px;font:600 13px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.3);display:flex;gap:8px;align-items:center");
+      (document.body || document.documentElement).appendChild(el);
+    }
+    el.innerHTML = '<span>&#10022; ' + left + (total ? ' of ' + total : '') + ' tr' + (left === 1 ? 'y' : 'ies') + ' left</span><a target="_top" href="' + JOIN + '" style="color:#F2B33D;font-weight:800;text-decoration:none">Join</a><button type="button" aria-label="Hide" style="background:none;border:0;color:#cfd8ef;font-size:15px;cursor:pointer;padding:0 0 0 2px">&times;</button>';
+    el.querySelector("button").onclick = function () { el.remove(); };
+    if (left === 1 && !nudged) {
+      nudged = true;
+      var n = document.createElement("div");
+      n.setAttribute("style", "position:fixed;left:12px;bottom:58px;z-index:2147483646;max-width:300px;background:#fff;color:#123166;border-radius:14px;padding:12px 14px;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;box-shadow:0 10px 26px rgba(0,0,0,.3);border-top:4px solid #F2B33D");
+      n.innerHTML = '<b>One try left!</b><br>Members get every one of the 40+ experiences, with no limits. Start with a 7-day trial and cancel anytime.<div style="margin-top:8px"><a target="_top" href="' + JOIN + '" style="background:#F2B33D;color:#123166;font-weight:800;padding:7px 14px;border-radius:999px;text-decoration:none">See membership</a> <button type="button" style="background:none;border:0;color:#123166;text-decoration:underline;cursor:pointer;font-size:13px">Got it</button></div>';
+      n.querySelector("button").onclick = function () { n.remove(); };
+      (document.body || document.documentElement).appendChild(n);
+      setTimeout(function () { if (n.parentNode) n.remove(); }, 15000);
+    }
+  }
+
+  var of = window.fetch && window.fetch.bind(window);
+  if (!of) return;
+  window.fetch = function (input, init) {
+    var url = typeof input === "string" ? input : (input && input.url) || String(input || "");
+    var u; try { u = new URL(url, location.href); } catch (e) { return of(input, init); }
+    if (u.origin !== location.origin || u.pathname.indexOf("/api/") !== 0) return of(input, init);
+    var act = Date.now() - lastAct < 30000;
+    return ready.then(function () {
+      var o = {}; if (init) for (var k in init) o[k] = init[k];
+      var hd = new Headers(o.headers || (typeof input !== "string" && input && input.headers) || undefined);
+      if (LW.pass) hd.set("x-lw-pass", LW.pass);
+      hd.set("x-lw-vid", LW.vid);
+      if (act) hd.set("x-lw-act", "1");
+      o.headers = hd;
+      return of(input, o);
+    }).then(function (r) {
+      if (r.status === 402) r.clone().json().then(function (j) { if (j && j.lwgate) show(j); }).catch(function () {});
+      try { var tl = r.headers.get("x-lw-left"); if (tl !== null && r.status !== 402) tries(parseInt(tl, 10), parseInt(r.headers.get("x-lw-total") || "0", 10)); } catch (e) {}
+      return r;
+    });
+  };
+})();
+</script>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Ranking Debate</title>
+<meta name="color-scheme" content="dark">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IM+Fell+English+SC&family=Caveat:wght@500;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#1a110b; --wood:#3b2516; --wood2:#4d311d; --wood3:#5e3c23; --line:#6b4a2c;
+  --ink:#f6ecdc; --muted:#cdb898; --amber:#f0a742; --candle:#ffd27a; --felt:#1f4a35; --felt2:#2a5f45;
+  --brass:#c9a24a; --chalk:#26302b; --chalkInk:#eeeae0; --red:#d9694f; --green:#7cc28f;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+body{background:radial-gradient(1200px 600px at 50% -10%,#3a2414 0%,var(--bg) 60%)}
+button{font:inherit;cursor:pointer}
+.wrap{max-width:1180px;margin:0 auto;padding:18px 16px 40px}
+h1,h2,h3,.sign{font-family:'IM Fell English SC',Georgia,serif;font-weight:400;letter-spacing:.3px}
+b,strong{color:var(--candle)}
+.hidden{display:none!important}
+
+/* header */
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.brand{display:flex;align-items:center;gap:12px}
+.crest{width:52px;height:52px;border-radius:50%;background:radial-gradient(circle at 35% 30%,var(--wood3),var(--wood));border:3px solid var(--brass);display:grid;place-items:center;font-size:26px;box-shadow:0 0 18px rgba(240,167,66,.25)}
+.brand h1{margin:0;font-size:clamp(26px,3.6vw,40px);line-height:1;color:var(--candle)}
+.brand .sub{color:var(--muted);font-size:14px;margin-top:4px}
+.voice{display:flex;align-items:center;gap:8px;background:var(--wood);border:1px solid var(--line);border-radius:999px;padding:6px 8px 6px 14px;font-weight:600;font-size:14px}
+.switch{width:46px;height:26px;border-radius:999px;border:0;background:#5b4a3a;position:relative;padding:0}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.2s}
+.switch.on{background:var(--amber)}.switch.on::after{left:23px}
+
+/* banner */
+.banner{position:relative;display:grid;grid-template-columns:repeat(6,1fr);gap:6px;border-radius:16px;overflow:hidden;margin-bottom:18px;border:2px solid var(--line);min-height:120px;background:linear-gradient(90deg,#3b2516,#5e3c23,#2a5f45,#3b2516)}
+.banner img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}
+.banner .shade{position:absolute;inset:0;background:linear-gradient(0deg,rgba(26,17,11,.9) 0%,rgba(26,17,11,.05) 58%);pointer-events:none}
+.banner .txt{position:absolute;left:18px;bottom:12px;right:18px}
+.banner .txt b{font-family:'IM Fell English SC',Georgia,serif;font-weight:400;font-size:clamp(20px,2.8vw,32px);color:#fff;display:block;line-height:1.15}
+.banner .txt span{color:var(--candle);font-weight:600;font-size:14px}
+@media(max-width:640px){.banner{grid-template-columns:repeat(3,1fr)}.banner img:nth-child(n+4){display:none}}
+
+/* cards / steps */
+.card{background:linear-gradient(180deg,var(--wood2),var(--wood));border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.step{margin-bottom:16px}
+.step h2{margin:0 0 4px;font-size:24px;color:var(--candle);display:flex;align-items:center;gap:10px}
+.step h2 i{font-style:normal;width:32px;height:32px;border-radius:50%;background:var(--brass);color:#2a1a10;display:grid;place-items:center;font-family:Inter;font-weight:800;font-size:16px}
+.hint{color:var(--muted);font-size:14px;margin:0 0 12px}
+.cats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+@media(max-width:760px){.cats{grid-template-columns:repeat(2,1fr)}}
+.cat{background:var(--felt);border:2px solid transparent;color:var(--ink);border-radius:14px;padding:14px 10px;text-align:center;font-weight:700}
+.cat span{display:block;font-size:26px;margin-bottom:4px}
+.cat:hover{border-color:var(--brass)}.cat.on{border-color:var(--candle);background:var(--felt2);box-shadow:0 0 0 3px rgba(255,210,122,.15)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.chip{background:#2c1c11;border:1px solid var(--line);color:var(--ink);border-radius:999px;padding:8px 14px;font-weight:600;font-size:14px}
+.chip:hover,.chip.on{border-color:var(--candle);color:var(--candle)}
+label.lbl{display:block;font-weight:700;margin:14px 0 2px}
+.ex{color:var(--muted);font-size:13px;margin:0 0 6px}
+input.txt,textarea.txt{width:100%;background:#1f140c;border:1px solid var(--line);color:var(--ink);border-radius:12px;padding:12px 14px;font:inherit;font-size:16px}
+input.txt:focus,textarea.txt:focus{outline:2px solid var(--amber);border-color:transparent}
+.sizes{display:flex;gap:12px;flex-wrap:wrap}
+.size{flex:1;min-width:160px;background:#2c1c11;border:2px solid var(--line);border-radius:14px;padding:14px;color:var(--ink);text-align:left}
+.size b{font-family:'IM Fell English SC',Georgia,serif;font-weight:400;font-size:26px;display:block}
+.size small{color:var(--muted)}
+.size.on{border-color:var(--candle);background:#3a2516}
+.seatsPreview{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+@media(max-width:760px){.seatsPreview{grid-template-columns:repeat(2,1fr)}}
+.pv{background:#2c1c11;border:1px solid var(--line);border-radius:14px;padding:12px;text-align:center}
+.pv .av{width:58px;height:58px;margin:0 auto 6px;border-radius:50%;display:grid;place-items:center;font-size:26px;border:3px solid var(--brass);background:radial-gradient(circle at 35% 30%,var(--wood3),var(--wood))}
+.pv b{display:block;color:var(--ink);font-size:17px}
+.pv small{color:var(--candle);font-weight:700;display:block}
+.pv em{color:var(--muted);font-size:13px;font-style:normal}
+.btn{border:0;border-radius:999px;padding:12px 22px;font-weight:800;font-size:16px;background:var(--amber);color:#2a1a10;box-shadow:0 6px 16px rgba(240,167,66,.25)}
+.btn:hover{filter:brightness(1.07)}.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.ghost{background:transparent;color:var(--ink);border:2px solid var(--line);box-shadow:none}
+.btn.felt{background:var(--felt2);color:#fff;box-shadow:none}
+.btn.sm{padding:8px 14px;font-size:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.go{display:flex;justify-content:center;margin-top:8px}
+.go .btn{font-size:19px;padding:15px 34px}
+.note{color:var(--muted);font-size:13px;text-align:center;margin-top:10px}
+
+/* controls */
+.ctrls{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;background:#24170e;border:1px solid var(--line);border-radius:999px;padding:8px;margin:0 auto 14px;width:max-content;max-width:100%}
+.ctrls button{background:var(--wood2);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:7px 14px;font-weight:700;font-size:14px}
+.ctrls button:hover{border-color:var(--candle)}
+
+/* debate layout */
+.stage{display:grid;grid-template-columns:1.05fr 1fr;gap:16px}
+@media(max-width:900px){.stage{grid-template-columns:1fr}}
+.stage>*{min-width:0}
+.tableWrap{position:relative;aspect-ratio:1/0.82;width:100%}
+.roundTable{position:absolute;left:50%;top:50%;width:58%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;
+  background:repeating-radial-gradient(circle at 50% 50%,#6a4225 0 6px,#5e3a20 6px 13px);border:10px solid #3a2414;box-shadow:inset 0 0 40px rgba(0,0,0,.55),0 18px 40px rgba(0,0,0,.55)}
+.roundTable .felt{position:absolute;inset:16%;border-radius:50%;background:radial-gradient(circle,var(--felt2),var(--felt));border:3px solid var(--brass);display:grid;place-items:center;text-align:center;padding:10%}
+.roundTable .felt div{font-family:'IM Fell English SC',Georgia,serif;color:var(--candle);font-size:clamp(14px,1.7vw,19px);line-height:1.2}
+.mug{position:absolute;font-size:20px}
+.candle{position:absolute;left:50%;top:6%;transform:translateX(-50%);font-size:22px;animation:flick 2.4s infinite}
+@keyframes flick{0%,100%{opacity:1;filter:drop-shadow(0 0 6px #ffcf7a)}50%{opacity:.85;filter:drop-shadow(0 0 14px #ffb347)}}
+.seat{position:absolute;width:118px;text-align:center;transform:translate(-50%,-50%);transition:.25s}
+.seat .av{width:66px;height:66px;margin:0 auto 4px;border-radius:50%;display:grid;place-items:center;font-size:30px;border:3px solid var(--brass);background:radial-gradient(circle at 35% 30%,var(--wood3),var(--wood));transition:.25s}
+.seat b{display:block;font-size:15px;line-height:1.2}
+.seat small{display:block;color:var(--muted);font-size:12px;line-height:1.2}
+.seat.talk .av{border-color:var(--candle);box-shadow:0 0 0 6px rgba(255,210,122,.18),0 0 30px 10px rgba(240,167,66,.55)}
+.seat.talk b{color:var(--candle)}
+.seat.you .av{border-color:var(--felt2);background:radial-gradient(circle at 35% 30%,#2f6b4e,#1f4a35)}
+.s0{left:24%;top:16%}.s1{left:76%;top:16%}.s2{left:9%;top:58%}.s3{left:91%;top:58%}.sY{left:50%;top:90%}
+@media(max-width:520px){.s2{left:13%}.s3{left:87%}.seat{width:92px}.seat .av{width:52px;height:52px;font-size:24px}.seat b{font-size:13px}.seat small{font-size:11px}}
+
+/* chalkboard */
+.board{background:var(--chalk);border:12px solid #6a4225;border-radius:10px;box-shadow:inset 0 0 50px rgba(0,0,0,.5),0 12px 30px rgba(0,0,0,.45);padding:14px;color:var(--chalkInk);display:flex;flex-direction:column;max-height:640px}
+.board h3{margin:0;font-size:22px;color:#fff;text-align:center}
+.board .intro{font-size:13px;color:#cfd3cc;text-align:center;margin:4px 0 10px}
+.tabs{display:flex;gap:6px;margin-bottom:8px}
+.tab{flex:1;background:transparent;border:1px dashed #87918a;color:#cfd3cc;border-radius:8px;padding:7px;font-family:Caveat,cursive;font-size:21px;font-weight:700}
+.tab.on{background:rgba(255,255,255,.08);color:#fff;border-style:solid}
+.list{list-style:none;margin:0;padding:0;overflow:auto;flex:1}
+.list li{display:flex;gap:10px;align-items:flex-start;padding:6px 4px;border-bottom:1px dashed rgba(238,234,224,.18);border-radius:6px}
+.list li.flash{animation:flash 2.2s}
+@keyframes flash{0%{background:rgba(255,210,122,.35)}100%{background:transparent}}
+.rk{font-family:Caveat,cursive;font-size:26px;font-weight:700;min-width:34px;text-align:right;line-height:1;color:var(--candle)}
+.it{flex:1;min-width:0}
+.it .nm{font-family:Caveat,cursive;font-size:24px;font-weight:700;line-height:1.05;color:#fff}
+.it .why{font-size:13px;color:#d8dbd4;margin-top:2px}
+.it .fact{font-size:12px;color:#a9d3b5;margin-top:2px}
+.it .fact::before{content:"✓ Proof: ";font-weight:700}
+.mv{display:flex;gap:4px;flex-shrink:0}
+.mv button{width:30px;height:30px;border-radius:8px;border:1px solid #87918a;background:transparent;color:#fff;font-size:14px;padding:0}
+.mv button:hover{border-color:var(--candle);color:var(--candle)}
+.mv button:disabled{opacity:.3}
+.boardFoot{font-size:12px;color:#aab0a9;margin-top:8px;text-align:center}
+.linkish{background:none;border:0;color:var(--candle);text-decoration:underline;font-size:13px;padding:0}
+
+/* talk feed */
+.feed{margin-top:16px;display:flex;flex-direction:column;gap:10px;max-height:520px;overflow:auto;padding-right:4px}
+.msg{display:flex;gap:10px;align-items:flex-start;background:#2a1b10;border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.msg .av{width:38px;height:38px;flex-shrink:0;border-radius:50%;display:grid;place-items:center;font-size:19px;border:2px solid var(--brass);background:var(--wood)}
+.msg .who{font-weight:800;font-size:14px}
+.msg .who small{color:var(--muted);font-weight:600;margin-left:6px}
+.msg .tag{display:inline-block;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;border-radius:999px;padding:1px 8px;margin-left:6px;background:#4a3322;color:var(--candle)}
+.msg .tag.challenge,.msg .tag.pushback,.msg .tag.vote_out{background:#4a2420;color:#ffb3a3}
+.msg .tag.agree,.msg .tag.concede,.msg .tag.vote_in{background:#1f3d2b;color:#a9e3bb}
+.msg p{margin:2px 0 0}
+.msg.me{background:#1d3a2b;border-color:#2f6b4e}
+.msg.me .av{border-color:#7cc28f;background:#1f4a35}
+.msg.verdict{justify-content:center;background:var(--chalk);border:2px dashed #87918a;font-family:Caveat,cursive;font-size:23px;font-weight:700;color:#fff;text-align:center}
+.msg.now{border-color:var(--candle);box-shadow:0 0 0 2px rgba(255,210,122,.2)}
+
+/* your move */
+.move{margin-top:14px}
+.move h3{margin:0 0 2px;font-size:22px;color:var(--candle)}
+.moveBtns{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+@media(max-width:640px){.moveBtns{grid-template-columns:repeat(2,1fr)}}
+.moveBtns button{border-radius:12px;padding:11px 8px;font-weight:800;border:2px solid var(--line);background:var(--wood3);color:var(--ink)}
+.moveBtns button span{display:block;font-size:12px;font-weight:600;color:var(--muted)}
+.moveBtns button:hover{border-color:var(--candle)}
+.moveBtns .ch{background:#5a2c22}.moveBtns .db{background:#4d311d}.moveBtns .wa{background:var(--felt)}.moveBtns .ak{background:#3a3020}
+.who4{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center;font-size:14px;color:var(--muted)}
+.who4 .chip{padding:5px 11px;font-size:13px}
+.lastcallBar{display:flex;justify-content:center;margin-top:16px}
+.busy{display:flex;align-items:center;gap:10px;justify-content:center;color:var(--candle);font-weight:700;padding:14px}
+.busy .flame{font-size:24px;animation:flick 1.2s infinite}
+.err{background:#4a2420;border:1px solid #8a3b30;color:#ffd6cc;border-radius:12px;padding:10px 14px;margin-top:10px}
+
+/* last call report */
+.report h2{margin:0;font-size:32px;color:var(--candle);text-align:center}
+.report .kick{text-align:center;color:var(--muted);margin:4px 0 14px}
+.report p{margin:0 0 12px}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0}
+@media(max-width:760px){.duo{grid-template-columns:1fr}}
+.duo .board{max-height:none}
+table.dis{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0 14px}
+table.dis th,table.dis td{border-bottom:1px solid var(--line);padding:8px;text-align:left;vertical-align:top}
+table.dis th{color:var(--candle);font-weight:700}
+.words{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:640px){.words{grid-template-columns:1fr}}
+.word{background:#2a1b10;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:14px}
+.word b{display:block;font-size:15px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:18px 0 6px}
+.panelBox{background:#24170e;border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:12px}
+.panelBox ol{margin:6px 0 10px;padding-left:20px;font-size:14px;color:var(--muted)}
+pre.prompt{white-space:pre-wrap;background:#1f140c;border:1px solid var(--line);border-radius:12px;padding:12px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--ink);max-height:300px;overflow:auto}
+.fine{font-size:12px;color:var(--muted);text-align:center;margin-top:14px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--felt2);color:#fff;border:2px solid var(--brass);border-radius:999px;padding:9px 18px;font-weight:700;font-size:14px;z-index:999;box-shadow:0 8px 20px rgba(0,0,0,.4)}
+@media print{body{background:#fff;color:#000}.noprint,header,.banner,.ctrls{display:none!important}.card{background:#fff;border:0;box-shadow:none}b,strong{color:#000}.board{background:#fff;color:#000;border:1px solid #999}.it .nm,.rk,.it .why,.it .fact,.board h3{color:#000}}
+</style>
+</head>
+<body>
+<div class="wrap" id="app">
+  <header>
+    <div class="brand">
+      <div class="crest" aria-hidden="true">🍺</div>
+      <div><h1>The Ranking Debate</h1><div class="sub">Top 10s, Top 25s, and a round table that won't let you off easy.</div></div>
+    </div>
+    <div class="voice noprint">Voices <button class="switch on" id="voiceSw" type="button" aria-label="Turn voices on or off" aria-pressed="true"></button></div>
+  </header>
+
+  <div class="banner" aria-hidden="true">
+    <img src="tavern1.png" alt="" onerror="this.style.visibility='hidden'"><img src="tavern2.png" alt="" onerror="this.style.visibility='hidden'"><img src="tavern3.png" alt="" onerror="this.style.visibility='hidden'"><img src="tavern4.png" alt="" onerror="this.style.visibility='hidden'"><img src="tavern5.png" alt="" onerror="this.style.visibility='hidden'"><img src="tavern6.png" alt="" onerror="this.style.visibility='hidden'">
+    <div class="shade"></div>
+    <div class="txt"><b>Pull up a chair. Everybody's got an opinion.</b><span>Rank it, argue it, defend it at the round table.</span></div>
+  </div>
+
+  <!-- ===== SETUP ===== -->
+  <section id="setup" class="card">
+    <div class="step">
+      <h2><i>1</i>Pick a topic</h2>
+      <p class="hint">Choose a category for starter topics, or type your own below.</p>
+      <div class="cats" id="cats"></div>
+      <div class="chips" id="starters"></div>
+      <label class="lbl" for="topic">Or type your own topic</label>
+      <p class="ex">Examples: best sitcoms of all time · greatest NBA players · best pizza styles · most important inventions of the 1900s</p>
+      <input class="txt" id="topic" type="text" maxlength="150" autocomplete="off">
+    </div>
+    <div class="step">
+      <h2><i>2</i>How long a list?</h2>
+      <div class="sizes">
+        <button class="size on" type="button" data-size="10"><b>Top 10</b><small>Quick and fierce. Every spot counts.</small></button>
+        <button class="size" type="button" data-size="25"><b>Top 25</b><small>Room for the classics and the sleepers.</small></button>
+      </div>
+    </div>
+    <div class="step">
+      <h2><i>3</i>Meet tonight's panel</h2>
+      <p class="hint">A new panel sits down every time. Same four seats, different voices.</p>
+      <div class="seatsPreview" id="preview"></div>
+      <div class="row" style="justify-content:center;margin-top:10px"><button class="btn ghost sm" id="shuffleBtn" type="button">🔄 Shuffle the panel</button></div>
+    </div>
+    <div class="go"><button class="btn" id="startBtn" type="button">🕯️ Pull Up a Chair</button></div>
+    <div class="err hidden" id="setupErr"></div>
+    <div class="note">Rankings are opinions, so argue away. The facts used as proof are checked, but AI can make mistakes, so double-check anything important.</div>
+  </section>
+
+  <!-- ===== THE TABLE ===== -->
+  <section id="debate" class="hidden">
+    <div class="ctrls noprint">
+      <button type="button" id="stopBtn">⏹ Stop</button>
+      <button type="button" id="pauseBtn">⏸ Pause</button>
+      <button type="button" id="restartBtn">↻ Restart</button>
+      <button type="button" id="closeBtn">✕ Close</button>
+      <button type="button" id="homeBtn">⌂ Back to Start</button>
+    </div>
+    <div class="stage">
+      <div class="card">
+        <div class="tableWrap" id="tableWrap">
+          <div class="roundTable"><div class="candle">🕯️</div><span class="mug" style="left:2%;top:43%">🍺</span><span class="mug" style="right:2%;top:43%">🥤</span><div class="felt"><div id="feltTitle">The Ranking Debate</div></div></div>
+          <div id="seats"></div>
+        </div>
+        <div class="feed" id="feed" aria-live="polite"></div>
+        <div class="busy hidden" id="busy"><span class="flame">🕯️</span><span id="busyTxt">The panel is pulling up chairs…</span></div>
+        <div class="err hidden" id="debateErr"></div>
+
+        <div class="move noprint" id="moveBox">
+          <h3>Your move</h3>
+          <p class="ex">Examples: “Seinfeld belongs at #1, not #3” · “What about The Office?” · “Nostalgia isn't a stat!” · “Why is that one so high?”</p>
+          <textarea class="txt" id="say" rows="2" maxlength="600"></textarea>
+          <div class="who4" id="who4"></div>
+          <div class="moveBtns">
+            <button class="ch" type="button" data-act="challenge">⚔️ Challenge<span>Argue a pick or its spot</span></button>
+            <button class="db" type="button" data-act="debate">🗣️ Debate Back<span>Answer a panelist</span></button>
+            <button class="wa" type="button" data-act="whatabout">🤔 What About…<span>Suggest a missing pick</span></button>
+            <button class="ak" type="button" data-act="ask">❓ Ask the Table<span>Questions and clarifications</span></button>
+          </div>
+        </div>
+        <div class="lastcallBar noprint"><button class="btn" id="lastCallBtn" type="button">🔔 Last Call: See the Final Verdict</button></div>
+      </div>
+
+      <div class="board" id="board">
+        <h3 id="boardTitle">Tonight's Specials</h3>
+        <div class="intro" id="boardIntro"></div>
+        <div class="tabs"><button class="tab on" type="button" data-tab="panel">The Panel's List</button><button class="tab" type="button" data-tab="mine">Your List</button></div>
+        <ol class="list" id="list"></ol>
+        <div class="boardFoot" id="boardFoot"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== LAST CALL ===== -->
+  <section id="lastcall" class="hidden">
+    <div class="ctrls noprint">
+      <button type="button" id="stopBtn2">⏹ Stop</button>
+      <button type="button" id="pauseBtn2">⏸ Pause</button>
+      <button type="button" id="restartBtn2">↻ Restart</button>
+      <button type="button" id="closeBtn2">✕ Close</button>
+      <button type="button" id="homeBtn2">⌂ Back to Start</button>
+    </div>
+    <div class="card report" id="report"></div>
+  </section>
+</div>
+
+<script>
+// ===================== DATA =====================
+const ROLES = {
+  historian:  { name:"The Historian",  icon:"📜", blurb:"Impact and timing" },
+  stats:      { name:"The Stat Keeper", icon:"📊", blurb:"Numbers and records only" },
+  superfan:   { name:"The Superfan",   icon:"📣", blurb:"Passion and nostalgia" },
+  contrarian: { name:"The Contrarian", icon:"🃏", blurb:"Underdogs and hot takes" }
+};
+const ROLE_KEYS = Object.keys(ROLES);
+const POOL = {
+  women: [ {key:"sarah",name:"Sarah"}, {key:"matilda",name:"Matilda"}, {key:"laura",name:"Laura"}, {key:"jessica",name:"Jessica"} ],
+  men:   [ {key:"justin",name:"Justin"}, {key:"chris",name:"Chris"}, {key:"callum",name:"Callum"}, {key:"roger",name:"Roger"} ]
+};
+const CATS = [
+  { icon:"🏆", name:"Sports", topics:["Greatest NBA players of all time","Best baseball players of all time","Greatest Super Bowl games","Best sports movies","Greatest Olympic moments","Best NFL quarterbacks"] },
+  { icon:"🎬", name:"Movies & TV", topics:["Best sitcoms of all time","Greatest movie sequels","Best animated movies","Best TV dramas","Greatest movie villains","Best holiday movies"] },
+  { icon:"🎵", name:"Music", topics:["Best rock bands of all time","Greatest albums of the 1980s","Best Motown songs","Greatest female singers","Best one-hit wonders","Best movie soundtracks"] },
+  { icon:"🍕", name:"Food", topics:["Best pizza styles","Best breakfast cereals","Best candy bars","Best American regional foods","Best ice cream flavors","Best sandwiches"] },
+  { icon:"🏛️", name:"History", topics:["Most important inventions of the 1900s","Greatest explorers","Biggest moments in space exploration","Greatest scientists","Most influential women in history","Most important documents in U.S. history"] },
+  { icon:"💡", name:"Tech & Toys", topics:["Greatest video game consoles","Most important inventions of all time","Best classic cars","Gadgets that changed everyday life","Greatest toys of all time","Best board games"] },
+  { icon:"🗺️", name:"Places", topics:["Best U.S. national parks","Greatest wonders of the world","Best road trips in America","Best U.S. beaches","Best roller coasters","Most famous landmarks"] },
+  { icon:"🎉", name:"Just for Fun", topics:["Best dog breeds for families","Best decades to grow up in","Best holidays of the year","Best superpowers","Best ways to spend a snow day","Best cartoon theme songs"] }
+];
+
+// ===================== STATE =====================
+const S = { topic:"", size:10, seats:[], list:[], mine:[], history:[], title:"", intro:"", tab:"panel", voice:true, voiceOk:true, target:"", busy:false, report:null, reportLong:false, lastSpeaker:"" };
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const md = s => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+const plain = s => String(s || "").replace(/\*\*/g, "");
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const seatOf = role => S.seats.find(s => s.role === role) || { role, name: ROLES[role] ? ROLES[role].name : role, key:"roger" };
+function toast(t){ const d = document.createElement("div"); d.className = "toast"; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); }
+
+// ===================== SETUP =====================
+function drawPanel(){
+  const people = shuffle(shuffle(POOL.women).slice(0, 2).concat(shuffle(POOL.men).slice(0, 2)));
+  const roles = shuffle(ROLE_KEYS);
+  S.seats = roles.map((r, i) => ({ role:r, name:people[i].name, key:people[i].key }));
+  S.seats.sort((a, b) => ROLE_KEYS.indexOf(a.role) - ROLE_KEYS.indexOf(b.role));
+  $("preview").innerHTML = S.seats.map(s => `<div class="pv"><div class="av">${ROLES[s.role].icon}</div><b>${esc(s.name)}</b><small>${ROLES[s.role].name}</small><em>${ROLES[s.role].blurb}</em></div>`).join("");
+}
+$("cats").innerHTML = CATS.map((c, i) => `<button class="cat" type="button" data-i="${i}"><span>${c.icon}</span>${esc(c.name)}</button>`).join("");
+$("cats").onclick = e => {
+  const b = e.target.closest(".cat"); if (!b) return;
+  document.querySelectorAll(".cat").forEach(x => x.classList.toggle("on", x === b));
+  const c = CATS[+b.dataset.i];
+  $("starters").innerHTML = c.topics.map(t => `<button class="chip" type="button">${esc(t)}</button>`).join("");
+};
+$("starters").onclick = e => {
+  const b = e.target.closest(".chip"); if (!b) return;
+  document.querySelectorAll("#starters .chip").forEach(x => x.classList.toggle("on", x === b));
+  $("topic").value = b.textContent;
+};
+document.querySelectorAll(".size").forEach(b => b.onclick = () => { document.querySelectorAll(".size").forEach(x => x.classList.toggle("on", x === b)); S.size = +b.dataset.size; });
+$("shuffleBtn").onclick = drawPanel;
+$("voiceSw").onclick = () => { S.voice = !S.voice; $("voiceSw").classList.toggle("on", S.voice); $("voiceSw").setAttribute("aria-pressed", S.voice); if (!S.voice) stopAudio(); toast(S.voice ? "Voices on" : "Voices off: read along instead"); };
+$("startBtn").onclick = () => {
+  const t = $("topic").value.trim();
+  if (!t) { showErr("setupErr", "Pick a starter topic or type your own first."); $("topic").focus(); return; }
+  hideErr("setupErr");
+  begin(t);
+};
+$("topic").addEventListener("keydown", e => { if (e.key === "Enter") $("startBtn").click(); });
+
+// ===================== BEGIN =====================
+async function begin(topic){
+  stopAll();
+  S.topic = topic; S.list = []; S.mine = []; S.history = []; S.report = null; S.target = ""; S.lastSpeaker = ""; S.tab = "panel";
+  show("debate");
+  $("feed").innerHTML = ""; $("list").innerHTML = ""; $("boardTitle").textContent = "Tonight's Specials"; $("boardIntro").textContent = ""; $("boardFoot").textContent = "";
+  $("feltTitle").textContent = topic;
+  drawSeats(); drawWho(); paintTabs(); hideErr("debateErr");
+  setBusy(true, S.size === 25 ? "The panel is chalking up 25 picks and checking the facts… (this one takes a minute)" : "The panel is chalking up the list and checking the facts…");
+  try {
+    const r = await post("/api/ranking", { part:"build", topic, size:S.size, seats:S.seats.map(s => ({ role:s.role, name:s.name })) }, 115000);
+    setBusy(false);
+    if (r.clarify) return askClarify(r.clarify);
+    if (r.blocked) { addCard({ verdict:true, text:r.blocked }); return; }
+    S.title = r.title; S.intro = r.intro; S.list = r.list || []; S.mine = S.list.map(x => ({ ...x }));
+    $("boardTitle").textContent = S.title || ("Top " + S.size); $("boardIntro").innerHTML = md(S.intro); $("feltTitle").textContent = S.title || topic;
+    drawList();
+    S.history.push({ who:"The list", text: S.list.map((x, i) => `#${i + 1} ${x.name}`).join(", ") });
+    say(r.panel || []);
+  } catch (e) { setBusy(false); showErr("debateErr", errText(e) + " Use Restart to try again."); }
+}
+function askClarify(c){
+  const box = document.createElement("div"); box.className = "msg verdict"; box.style.flexDirection = "column";
+  box.innerHTML = `<div>${esc(c.question)}</div><div class="chips" style="justify-content:center"></div>`;
+  const chips = box.querySelector(".chips");
+  (c.choices || []).forEach(ch => { const b = document.createElement("button"); b.className = "chip"; b.type = "button"; b.style.fontFamily = "Inter"; b.textContent = ch; b.onclick = () => begin(ch); chips.appendChild(b); });
+  $("feed").appendChild(box);
+  $("say").placeholder = "";
+  toast("Pick one, or type a sharper topic and use Back to Start.");
+}
+
+// ===================== TABLE + LIST =====================
+function drawSeats(){
+  $("seats").innerHTML = S.seats.map((s, i) => `<div class="seat s${i}" data-role="${s.role}"><div class="av">${ROLES[s.role].icon}</div><b>${esc(s.name)}</b><small>${ROLES[s.role].name}</small></div>`).join("")
+    + `<div class="seat sY you"><div class="av">🙂</div><b>You</b><small>Taking on the table</small></div>`;
+}
+function drawWho(){
+  $("who4").innerHTML = `Debate back at: ` + S.seats.map(s => `<button class="chip${S.target === s.role ? " on" : ""}" type="button" data-role="${s.role}">${ROLES[s.role].icon} ${esc(s.name)}</button>`).join("");
+}
+$("who4").onclick = e => { const b = e.target.closest(".chip"); if (!b) return; S.target = S.target === b.dataset.role ? "" : b.dataset.role; drawWho(); };
+document.querySelectorAll(".tab").forEach(t => t.onclick = () => { S.tab = t.dataset.tab; paintTabs(); drawList(); });
+function paintTabs(){ document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.tab === S.tab)); }
+function drawList(flashName){
+  const mine = S.tab === "mine", arr = mine ? S.mine : S.list;
+  $("list").innerHTML = arr.map((x, i) => `<li data-i="${i}"${flashName && sameName(x.name, flashName) ? ' class="flash"' : ""}><div class="rk">${i + 1}</div><div class="it"><div class="nm">${esc(x.name)}</div>${x.why ? `<div class="why">${md(x.why)}</div>` : ""}${x.fact ? `<div class="fact">${esc(x.fact)}</div>` : ""}</div>${mine ? `<div class="mv"><button type="button" data-m="up" aria-label="Move up"${i === 0 ? " disabled" : ""}>▲</button><button type="button" data-m="down" aria-label="Move down"${i === arr.length - 1 ? " disabled" : ""}>▼</button><button type="button" data-m="cut" aria-label="Cut from your list">✕</button></div>` : ""}</li>`).join("");
+  $("boardFoot").innerHTML = mine
+    ? `Move picks up or down, or cut them. Add new ones with <b>What About…</b> &nbsp;·&nbsp; <button class="linkish" type="button" id="resetMine">Reset to the panel's list</button>`
+    : `This is the panel's list. It only changes when 3 of the 4 panelists are convinced.`;
+  const rm = $("resetMine"); if (rm) rm.onclick = () => { S.mine = S.list.map(x => ({ ...x })); drawList(); toast("Your list now matches the panel's"); };
+}
+$("list").onclick = e => {
+  const b = e.target.closest("button[data-m]"); if (!b || S.tab !== "mine") return;
+  const i = +b.closest("li").dataset.i, m = b.dataset.m;
+  if (m === "up" && i > 0) [S.mine[i - 1], S.mine[i]] = [S.mine[i], S.mine[i - 1]];
+  if (m === "down" && i < S.mine.length - 1) [S.mine[i + 1], S.mine[i]] = [S.mine[i], S.mine[i + 1]];
+  if (m === "cut") { const gone = S.mine.splice(i, 1)[0]; toast(`Cut “${gone.name}” from your list`); }
+  drawList();
+};
+const norm = s => String(s || "").toLowerCase().replace(/\(.*?\)/g, "").replace(/^the\s+/, "").replace(/[^a-z0-9]+/g, " ").trim();
+const sameName = (a, b) => { const x = norm(a), y = norm(b); return !!x && !!y && (x === y || x.includes(y) || y.includes(x)); };
+const findIdx = (arr, name) => arr.findIndex(x => sameName(x.name, name));
+
+function applyChange(c){
+  if (!c || c.type === "none") return;
+  const L = S.list, size = S.size;
+  if (c.type === "move") {
+    const i = findIdx(L, c.item); if (i < 0) return;
+    const [it] = L.splice(i, 1); L.splice(Math.max(0, Math.min(L.length, (c.to || 1) - 1)), 0, it);
+  } else if (c.type === "add") {
+    const i = findIdx(L, c.item);
+    if (i >= 0) { const [it] = L.splice(i, 1); L.splice(Math.max(0, (c.to || size) - 1), 0, it); }
+    else {
+      L.splice(Math.max(0, Math.min(L.length, (c.to || size) - 1)), 0, { name:c.item, why:c.why || "", fact:c.fact || "" });
+      if (L.length > size) { const b = c.bumped ? findIdx(L, c.bumped) : -1; if (b >= 0 && !sameName(L[b].name, c.item)) L.splice(b, 1); else L.pop(); }
+    }
+  } else if (c.type === "remove") {
+    const i = findIdx(L, c.item); if (i < 0) return;
+    L.splice(i, 1);
+    if (c.replace && c.replace.name) L.push({ name:c.replace.name, why:c.replace.why || "", fact:c.replace.fact || "" });
+  }
+  S.tab = "panel"; paintTabs(); drawList(c.type === "remove" ? (c.replace && c.replace.name) : c.item);
+}
+
+// ===================== YOUR MOVE =====================
+document.querySelectorAll(".moveBtns button").forEach(b => b.onclick = () => move(b.dataset.act));
+async function move(act){
+  if (S.busy) return;
+  if (!S.list.length) { toast("Wait for the list to hit the chalkboard first"); return; }
+  const text = $("say").value.trim();
+  if (!text) { toast(act === "whatabout" ? "Type the pick you think is missing" : "Type your argument first"); $("say").focus(); return; }
+  let target = "";
+  if (act === "debate") target = S.target || S.lastSpeaker || "";
+  hideErr("debateErr");
+  stopAudio(true);
+  const label = { challenge:"Challenge", debate:"Debate Back" + (target ? " → " + seatOf(target).name : ""), whatabout:"What About…", ask:"Question" }[act];
+  addCard({ me:true, tag:label, text });
+  S.history.push({ who:"Visitor (" + label + ")", text });
+  $("say").value = "";
+  if (act === "whatabout" && findIdx(S.mine, text) < 0) {
+    S.mine.push({ name: text.replace(/^what about\s*/i, "").replace(/[?!.]+$/, "").slice(0, 100), why:"Your pick.", fact:"" });
+    if (S.mine.length > S.size) S.mine.splice(S.mine.length - 2, 1);
+  }
+  setBusy(true, act === "whatabout" ? "The panel is putting it to a vote…" : "The panel is huddling…");
+  try {
+    const r = await post("/api/ranking", { part:"turn", topic:S.topic, size:S.size, seats:S.seats.map(s => ({ role:s.role, name:s.name })), list:S.list, mine:S.mine, history:S.history, action:act, text, target }, 70000);
+    setBusy(false);
+    say(r.replies || [], () => {
+      if (r.change && r.change.type !== "none") applyChange(r.change);
+      if (r.verdict) { addCard({ verdict:true, text:r.verdict }); S.history.push({ who:"Verdict", text:r.verdict }); }
+      if (act === "whatabout") { if (S.tab === "panel") toast("It's on Your List too. Move it where you want."); }
+    });
+  } catch (e) { setBusy(false); showErr("debateErr", errText(e)); }
+}
+
+// ===================== TALKING (one panelist at a time) =====================
+let Q = [], running = false, paused = false, audio = null, after = null, gen = 0;
+function say(lines, done){
+  lines.forEach(l => Q.push(l));
+  if (done) after = done;
+  if (!running) run();
+}
+async function run(){
+  running = true; const my = ++gen;
+  while (Q.length && my === gen) {
+    if (paused) { await new Promise(r => { const t = setInterval(() => { if (!paused || my !== gen) { clearInterval(t); r(); } }, 150); }); if (my !== gen) break; }
+    const ln = Q.shift();
+    if (Q[0] && S.voice && S.voiceOk) fetchVoice(Q[0]);
+    const s = seatOf(ln.role);
+    lightSeat(ln.role);
+    const card = addCard({ role:ln.role, name:s.name, tag:ln.stance, text:ln.line, now:true });
+    S.history.push({ who:`${s.name} (${ROLES[ln.role] ? ROLES[ln.role].name : ln.role})`, text:ln.line });
+    S.lastSpeaker = ln.role;
+    if (S.voice && S.voiceOk) { const a = await fetchVoice(ln); if (a && my === gen) await playB64(a, my); }
+    else await sleep(Math.min(5200, 1200 + plain(ln.line).split(/\s+/).length * 90), my);
+    if (card) card.classList.remove("now");
+  }
+  if (my === gen) { running = false; lightSeat(null); const f = after; after = null; if (f) f(); }
+}
+function fetchVoice(ln){
+  if (ln._p) return ln._p;
+  const s = seatOf(ln.role);
+  ln._p = post("/api/speak", { text:ln.line, voice:s.key, role:ln.role }, 40000).then(r => r && r.audio).catch(e => { if (e && e.status === 501) { S.voiceOk = false; toast("Voices aren't set up yet, so read along"); } return null; });
+  return ln._p;
+}
+function playB64(b64, my){
+  return new Promise(res => {
+    try {
+      audio = new Audio("data:audio/mpeg;base64," + b64);
+      const end = () => { res(); };
+      audio.onended = end; audio.onerror = end;
+      const watch = setInterval(() => { if (my !== gen) { clearInterval(watch); try { audio.pause(); } catch (e) {} res(); } }, 200);
+      audio.addEventListener("ended", () => clearInterval(watch));
+      audio.play().catch(() => { clearInterval(watch); res(); });
+    } catch (e) { res(); }
+  });
+}
+function sleep(ms, my){ return new Promise(r => { const start = Date.now(); const t = setInterval(() => { if (my !== gen || (!paused && Date.now() - start >= ms)) { clearInterval(t); r(); } }, 120); }); }
+function lightSeat(role){ document.querySelectorAll(".seat").forEach(x => x.classList.toggle("talk", !!role && x.dataset.role === role)); }
+// Stop: end the talking now and show whatever was left as text. keepCallback = still apply pending list changes.
+function stopAudio(keep){
+  if (audio) { try { audio.pause(); } catch (e) {} audio = null; }
+  const left = Q.splice(0);
+  const f = after; after = null;
+  gen++; running = false; paused = false; paintPause(); lightSeat(null);
+  left.forEach(ln => { const s = seatOf(ln.role); addCard({ role:ln.role, name:s.name, tag:ln.stance, text:ln.line }); S.history.push({ who:`${s.name} (${ROLES[ln.role] ? ROLES[ln.role].name : ln.role})`, text:ln.line }); });
+  document.querySelectorAll(".msg.now").forEach(m => m.classList.remove("now"));
+  if (f) f();
+}
+function stopAll(){ Q = []; after = null; if (audio) { try { audio.pause(); } catch (e) {} audio = null; } gen++; running = false; paused = false; paintPause(); lightSeat(null); }
+function togglePause(){
+  if (!running && !paused) { toast("Nobody's talking right now"); return; }
+  paused = !paused;
+  if (audio) { try { paused ? audio.pause() : audio.play(); } catch (e) {} }
+  paintPause();
+}
+function paintPause(){ ["pauseBtn","pauseBtn2"].forEach(id => { const b = $(id); if (b) b.textContent = paused ? "▶ Resume" : "⏸ Pause"; }); }
+
+// ===================== FEED =====================
+function addCard(o){
+  const d = document.createElement("div");
+  if (o.verdict) { d.className = "msg verdict"; d.innerHTML = esc(o.text); }
+  else if (o.me) { d.className = "msg me"; d.innerHTML = `<div class="av">🙂</div><div><div class="who">You<span class="tag">${esc(o.tag || "")}</span></div><p>${esc(o.text)}</p></div>`; }
+  else {
+    const tagNames = { agree:"Agrees", challenge:"Challenges", forgot:"You forgot…", pushback:"Pushes back", concede:"Concedes", vote_in:"Votes IN", vote_out:"Votes OUT", answer:"Answers" };
+    d.className = "msg" + (o.now ? " now" : "");
+    d.innerHTML = `<div class="av">${ROLES[o.role] ? ROLES[o.role].icon : "🍺"}</div><div><div class="who">${esc(o.name)}<small>${ROLES[o.role] ? ROLES[o.role].name : ""}</small>${tagNames[o.tag] ? `<span class="tag ${esc(o.tag)}">${tagNames[o.tag]}</span>` : ""}</div><p>${md(o.text)}</p></div>`;
+  }
+  const f = $("feed"); f.appendChild(d); f.scrollTop = f.scrollHeight;
+  return d;
+}
+
+// ===================== LAST CALL =====================
+$("lastCallBtn").onclick = () => lastCall(false);
+async function lastCall(long){
+  if (S.busy) return;
+  if (!S.list.length) { toast("Get a list on the board first"); return; }
+  stopAudio(true);
+  S.reportLong = long;
+  show("lastcall");
+  $("report").innerHTML = `<div class="busy"><span class="flame">🔔</span>${long ? "Pouring the extended verdict…" : "Last call! The panel is tallying the night…"}</div>`;
+  try {
+    const r = await post("/api/ranking", { part:"lastcall", topic:S.topic, size:S.size, seats:S.seats.map(s => ({ role:s.role, name:s.name })), list:S.list, mine:S.mine, history:S.history, long }, 110000);
+    S.report = r; drawReport();
+    if (r.toasts && r.toasts.length && S.voice) say(r.toasts);
+  } catch (e) { $("report").innerHTML = `<div class="err">${esc(errText(e))}</div><div class="tools"><button class="btn" type="button" onclick="lastCall(${long})">Try again</button><button class="btn ghost" type="button" onclick="backToTable()">Back to the Table</button></div>`; }
+}
+function boardHTML(title, arr){
+  return `<div class="board"><h3>${esc(title)}</h3><ol class="list">${arr.map((x, i) => `<li><div class="rk">${i + 1}</div><div class="it"><div class="nm">${esc(x.name)}</div></div></li>`).join("")}</ol></div>`;
+}
+function drawReport(){
+  const r = S.report; if (!r) return;
+  $("report").innerHTML = `
+    <h2>🔔 ${esc(r.headline || "Last Call")}</h2>
+    <div class="kick">${esc(S.title || S.topic)} · Your panel: ${S.seats.map(s => esc(s.name) + " (" + ROLES[s.role].name + ")").join(", ")}</div>
+    ${(r.summary || []).map(p => `<p>${md(p)}</p>`).join("")}
+    <div class="duo">${boardHTML("The Panel's List", S.list)}${boardHTML("Your List", S.mine)}</div>
+    ${r.disagreements && r.disagreements.length ? `<h3 style="color:var(--candle);margin:6px 0 0">The Biggest Disagreements</h3><table class="dis"><tr><th>Pick</th><th>Panel</th><th>You</th><th>The heart of it</th></tr>${r.disagreements.map(d => `<tr><td><b>${esc(d.item)}</b></td><td>${esc(d.panel)}</td><td>${esc(d.you)}</td><td>${md(d.note)}</td></tr>`).join("")}</table>` : ""}
+    ${r.agreements && r.agreements.length ? `<h3 style="color:var(--candle);margin:6px 0 4px">Everyone Agrees On</h3><ul>${r.agreements.map(a => `<li>${md(a)}</li>`).join("")}</ul>` : ""}
+    ${r.toasts && r.toasts.length ? `<h3 style="color:var(--candle);margin:10px 0 4px">🍻 Closing Toasts</h3>${r.toasts.map(t => `<p><b>${esc(seatOf(t.role).name)}:</b> ${md(t.line)}</p>`).join("")}` : ""}
+    ${r.words && r.words.length ? `<h3 style="color:var(--candle);margin:10px 0 6px">Words to Know</h3><div class="words">${r.words.map(w => `<div class="word"><b>${esc(w.term)}</b>${esc(w.plain)}</div>`).join("")}</div>` : ""}
+    <div id="blendOut"></div>
+    <div class="tools noprint">
+      ${S.reportLong ? "" : `<button class="btn felt" type="button" id="dblBtn">📜 Double Length</button>`}
+      <button class="btn felt" type="button" id="copyBtn">📋 Copy Report</button>
+      <button class="btn felt" type="button" id="dlBtn">⬇️ Download / Print</button>
+      <button class="btn felt" type="button" id="gapBtn">🔍 Gain Another Perspective</button>
+      <button class="btn felt" type="button" id="infoBtn">🖼️ Infographic Prompt</button>
+    </div>
+    <div class="panelBox noprint hidden" id="gapBox">
+      <b>Gain Another Perspective</b>
+      <ol><li>Click <b>Copy for Another AI</b>.</li><li>Paste it into ChatGPT, Gemini or another AI and send it.</li><li>Copy that AI's whole reply and paste it in the box below.</li><li>Click <b>Blend Them</b> for one combined report.</li></ol>
+      <div class="row"><button class="btn sm" type="button" id="gapCopy">Copy for Another AI</button></div>
+      <label class="lbl" for="gapIn">Paste the other AI's reply here</label>
+      <textarea class="txt" id="gapIn" rows="5"></textarea>
+      <div class="row" style="margin-top:8px"><button class="btn sm" type="button" id="gapGo">Blend Them</button></div>
+    </div>
+    <div class="panelBox noprint hidden" id="infoBox">
+      <b>Make a shareable infographic</b>
+      <ol><li>Click <b>Copy Prompt</b>.</li><li>Paste it into ChatGPT or Gemini and ask it to create the image.</li><li>Download the image and share it.</li></ol>
+      <pre class="prompt" id="infoTxt"></pre>
+      <div class="row"><button class="btn sm" type="button" id="infoCopy">Copy Prompt</button></div>
+    </div>
+    <div class="panelBox noprint">
+      <b>Still got something to say?</b>
+      <p class="ex" style="margin-top:4px">Ask a question or make one more argument, and the panel picks it back up at the table.</p>
+      <textarea class="txt" id="moreIn" rows="2" maxlength="600"></textarea>
+      <div class="row" style="margin-top:8px"><button class="btn sm" type="button" id="moreGo">Back to the Table with This</button><button class="btn ghost sm" type="button" onclick="backToTable()">Back to the Table</button></div>
+    </div>
+    <div class="fine">Rankings are opinions. Facts used as proof are checked, but AI can make mistakes, so double-check anything important. · nusparklearnwow.com</div>`;
+  const dbl = $("dblBtn"); if (dbl) dbl.onclick = () => lastCall(true);
+  $("copyBtn").onclick = () => copy(reportText(), "Report copied");
+  $("dlBtn").onclick = () => window.print();
+  $("gapBtn").onclick = () => { $("gapBox").classList.toggle("hidden"); $("infoBox").classList.add("hidden"); };
+  $("gapCopy").onclick = () => copy("Review, double-check, and add your own perspective on this ranked list and debate. Point out any picks you'd add or move, with reasons and facts:\n\n" + reportText(), "Copied. Now paste it into another AI");
+  $("gapGo").onclick = blendIn;
+  $("infoBtn").onclick = () => { $("infoTxt").textContent = infoPrompt(); $("infoBox").classList.toggle("hidden"); $("gapBox").classList.add("hidden"); };
+  $("infoCopy").onclick = () => copy($("infoTxt").textContent, "Prompt copied");
+  $("moreGo").onclick = () => { const t = $("moreIn").value.trim(); if (!t) { toast("Type your question or argument first"); return; } backToTable(); $("say").value = t; move("ask"); };
+}
+function reportText(){
+  const r = S.report || {};
+  let t = `THE RANKING DEBATE: ${S.title || S.topic}\n${r.headline || ""}\n\n`;
+  (r.summary || []).forEach(p => t += plain(p) + "\n\n");
+  t += "THE PANEL'S LIST\n" + S.list.map((x, i) => `${i + 1}. ${x.name}${x.fact ? " (" + x.fact + ")" : ""}`).join("\n") + "\n\n";
+  t += "MY LIST\n" + S.mine.map((x, i) => `${i + 1}. ${x.name}`).join("\n") + "\n\n";
+  if (r.disagreements && r.disagreements.length) t += "BIGGEST DISAGREEMENTS\n" + r.disagreements.map(d => `- ${d.item}: panel ${d.panel}, me ${d.you}. ${plain(d.note)}`).join("\n") + "\n\n";
+  if (r.words && r.words.length) t += "WORDS TO KNOW\n" + r.words.map(w => `- ${w.term}: ${w.plain}`).join("\n") + "\n\n";
+  return t + "From The Ranking Debate at nusparklearnwow.com";
+}
+function infoPrompt(){
+  const top = S.list.slice(0, 10);
+  return `Create a vertical (4:5) infographic titled "${S.title || "Top 10: " + S.topic}".
+Style: warm, cozy tavern look: dark walnut wood background, a chalkboard panel, amber candlelight, brass accents and a forest-green trim. Cartoon-style but realistic illustrated tiles.
+Layout: ${top.length} numbered tiles in ranked order, #1 largest at the top. Each tile has its rank number, the name in clear, readable lettering, and a small illustration that suggests the pick.
+${top.map((x, i) => `${i + 1}. ${x.name}`).join("\n")}
+Rules: no logos, trademarks, movie posters, album covers or copyrighted characters, and no real people's faces. Use generic illustrated scenes or objects with the title text instead. Spell every name exactly as written.
+Bottom line, small: "Ranked at The Ranking Debate · nusparklearnwow.com".`;
+}
+async function blendIn(){
+  const other = $("gapIn").value.trim();
+  if (other.length < 40) { toast("Paste the other AI's full reply first"); return; }
+  $("blendOut").innerHTML = `<div class="busy"><span class="flame">🕯️</span>Blending both perspectives…</div>`;
+  try {
+    const r = await post("/api/ranking", { part:"blend", topic:S.topic, report:reportText(), other }, 90000);
+    $("blendOut").innerHTML = `<div class="panelBox"><h3 style="color:var(--candle);margin:0 0 8px">🔍 ${esc(r.headline || "Another Perspective, Blended In")}</h3>${(r.paragraphs || []).map(p => `<p>${md(p)}</p>`).join("")}${r.added && r.added.length ? `<b>Fresh ideas added:</b><ul>${r.added.map(a => `<li>${esc(a)}</li>`).join("")}</ul>` : ""}</div>`;
+    $("gapBox").classList.add("hidden");
+    $("blendOut").scrollIntoView({ behavior:"smooth", block:"start" });
+  } catch (e) { $("blendOut").innerHTML = `<div class="err">${esc(errText(e))}</div>`; }
+}
+function backToTable(){ stopAudio(true); show("debate"); }
+
+// ===================== CONTROLS =====================
+["stopBtn","stopBtn2"].forEach(id => $(id).onclick = () => { if (!running && !Q.length) { toast("Nobody's talking right now"); return; } stopAudio(true); toast("Stopped"); });
+["pauseBtn","pauseBtn2"].forEach(id => $(id).onclick = togglePause);
+["restartBtn","restartBtn2"].forEach(id => $(id).onclick = () => { if (!S.topic) return; if (S.list.length && !confirmSoft("Start this topic over with a fresh list and a new panel?")) return; drawPanel(); begin(S.topic); });
+["closeBtn","closeBtn2"].forEach(id => $(id).onclick = () => { if (!$("lastcall").classList.contains("hidden")) backToTable(); else goHome(); });
+["homeBtn","homeBtn2"].forEach(id => $(id).onclick = goHome);
+function goHome(){ stopAll(); show("setup"); drawPanel(); }
+let softAsked = 0;
+function confirmSoft(msg){ const now = Date.now(); if (now - softAsked < 4000) { softAsked = 0; return true; } softAsked = now; toast(msg + " Tap again to confirm."); return false; }
+
+// ===================== HELPERS =====================
+function show(id){ ["setup","debate","lastcall"].forEach(s => $(s).classList.toggle("hidden", s !== id)); window.scrollTo({ top:0, behavior:"smooth" }); postHeight(); }
+function setBusy(on, txt){ S.busy = on; $("busy").classList.toggle("hidden", !on); if (txt) $("busyTxt").textContent = txt; document.querySelectorAll(".moveBtns button,#lastCallBtn").forEach(b => b.disabled = on); }
+function showErr(id, t){ const e = $(id); e.textContent = t; e.classList.remove("hidden"); }
+function hideErr(id){ $(id).classList.add("hidden"); }
+async function copy(t, msg){ try { await navigator.clipboard.writeText(t); toast(msg); } catch (e) { const a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand("copy"); toast(msg); } catch (x) { toast("Couldn't copy. Select the text and copy it instead"); } a.remove(); } }
+async function post(url, body, ms){
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), ms || 60000);
+  try {
+    const r = await fetch(url, { method:"POST", headers:{ "content-type":"application/json" }, body: JSON.stringify(body), signal: ctl.signal });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(j.message || j.error || ("HTTP " + r.status)); e.status = r.status; e.body = j; throw e; }
+    return j;
+  } finally { clearTimeout(t); }
+}
+function errText(e){
+  if (e && e.status === 402) return "This is a members feature. Join or log in to keep going.";
+  if (e && e.status === 429) return "The table's getting loud! Take a short break and try again soon.";
+  if (e && e.name === "AbortError") return "The table took too long to answer. Please try again.";
+  return (e && e.body && e.body.message) || "The table hit a snag. Please try again.";
+}
+function postHeight(){ try { window.parent.postMessage({ type:"lwToolHeight", height: document.documentElement.scrollHeight }, "*"); } catch (e) {} }
+new ResizeObserver(postHeight).observe(document.body);
+
+drawPanel();
+</script>
+</body>
+</html>
