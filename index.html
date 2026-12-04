@@ -786,7 +786,7 @@ let softAsked = 0;
 function confirmSoft(msg){ const now = Date.now(); if (now - softAsked < 4000) { softAsked = 0; return true; } softAsked = now; toast(msg + " Tap again to confirm."); return false; }
 
 // ===================== HELPERS =====================
-function show(id){ ["setup","debate","lastcall"].forEach(s => $(s).classList.toggle("hidden", s !== id)); window.scrollTo({ top:0, behavior:"smooth" }); postHeight(); }
+function show(id){ ["setup","debate","lastcall"].forEach(s => $(s).classList.toggle("hidden", s !== id)); toTop(); }
 function setBusy(on, txt){ S.busy = on; $("busy").classList.toggle("hidden", !on); if (txt) $("busyTxt").textContent = txt; document.querySelectorAll(".moveBtns button,#lastCallBtn").forEach(b => b.disabled = on); }
 function showErr(id, t){ const e = $(id); e.textContent = t; e.classList.remove("hidden"); }
 function hideErr(id){ $(id).classList.add("hidden"); }
@@ -806,8 +806,23 @@ function errText(e){
   if (e && e.name === "AbortError") return "The table took too long to answer. Please try again.";
   return (e && e.body && e.body.message) || "The table hit a snag. Please try again.";
 }
-function postHeight(){ try { window.parent.postMessage({ type:"lwToolHeight", height: document.documentElement.scrollHeight }, "*"); } catch (e) {} }
-new ResizeObserver(postHeight).observe(document.body);
+// ===================== FIT THE WEBSITE PAGE =====================
+// Inside a page on nusparklearnwow.com, tell the page how tall the tool is (no inner scroll bar),
+// and ask it to scroll back to the top of the tool when the screen changes.
+function toTop(){
+  window.scrollTo({ top:0, behavior:"smooth" });
+  if (window.parent !== window) try { window.parent.postMessage({ lwToolScroll:1 }, "*"); } catch (e) {}
+}
+(function(){
+  if (window.parent === window) return;
+  let last = 0;
+  const send = () => {
+    const h = Math.ceil(document.body.getBoundingClientRect().height) + 2;
+    if (Math.abs(h - last) > 4) { last = h; try { window.parent.postMessage({ lwToolHeight:h }, "*"); } catch (e) {} }
+  };
+  try { new ResizeObserver(send).observe(document.body); } catch (e) { setInterval(send, 800); }
+  window.addEventListener("load", send); send();
+})();
 
 drawPanel();
 </script>
