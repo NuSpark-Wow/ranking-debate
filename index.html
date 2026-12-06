@@ -267,6 +267,18 @@ input.txt:focus,textarea.txt:focus{outline:2px solid var(--amber);border-color:t
 .moveBtns .ch{background:#5a2c22}.moveBtns .db{background:#4d311d}.moveBtns .wa{background:var(--felt)}.moveBtns .ak{background:#3a3020}
 .who4{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center;font-size:14px;color:var(--muted)}
 .who4 .chip{padding:5px 11px;font-size:13px}
+.listen{margin-top:14px;border-top:1px dashed var(--line);padding-top:12px}
+.listen h3{margin:0 0 2px;font-size:22px;color:var(--candle)}
+.listen .mood{font-size:13px;color:var(--muted);margin:2px 0 0}
+.listen .mood b{color:var(--candle)}
+.listenBtns{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+@media(max-width:640px){.listenBtns{grid-template-columns:repeat(2,1fr)}}
+.listenBtns button{border-radius:12px;padding:11px 8px;font-weight:800;border:2px solid var(--line);background:var(--wood3);color:var(--ink)}
+.listenBtns button span{display:block;font-size:12px;font-weight:600;color:var(--muted)}
+.listenBtns button:hover{border-color:var(--candle)}
+.listenBtns button.on{border-color:var(--candle);box-shadow:0 0 0 2px rgba(255,210,122,.25)}
+.listenBtns .lr{background:#3d2a18}.listenBtns .lh{background:#5a2c22}.listenBtns .lc{background:#24403a}.listenBtns .lv{background:#4a3a14}
+.badge.new{background:#4a3a14;color:var(--candle)}
 .lastcallBar{display:flex;justify-content:center;margin-top:16px}
 .busy{display:flex;align-items:center;gap:10px;justify-content:center;color:var(--candle);font-weight:700;padding:14px}
 .busy .flame{font-size:24px;animation:flick 1.2s infinite}
@@ -384,6 +396,17 @@ pre.prompt{white-space:pre-wrap;background:#1f140c;border:1px solid var(--line);
             <button class="ak" type="button" data-act="ask">❓ Ask the Table<span>Questions and clarifications</span></button>
           </div>
         </div>
+        <div class="listen noprint" id="listenBox">
+          <h3>Just Listen</h3>
+          <p class="ex">Rather sit back? Let the panel do the talking.</p>
+          <div class="listenBtns">
+            <button class="lr" type="button" data-mode="round">🍻 Another Round<span>The panel keeps debating</span></button>
+            <button class="lh" type="button" data-mode="heat">🔥 Turn Up the Heat<span>More passion, bolder takes</span></button>
+            <button class="lc" type="button" data-mode="chill">🛋️ Keep It Chill<span>A relaxed, easy talk</span></button>
+            <button class="lv" type="button" data-mode="vote">🗳️ The Final Vote<span>The panel re-ranks the list</span></button>
+          </div>
+          <p class="mood" id="moodLine"></p>
+        </div>
         <div class="lastcallBar noprint"><button class="btn" id="lastCallBtn" type="button">🔔 Last Call: See the Final Verdict</button></div>
       </div>
 
@@ -436,7 +459,7 @@ const CATS = [
 ];
 
 // ===================== STATE =====================
-const S = { won:{}, topic:"", size:10, seats:[], list:[], mine:[], history:[], title:"", intro:"", tab:"panel", voice:true, voiceOk:true, target:"", busy:false, report:null, reportLong:false, lastSpeaker:"" };
+const S = { won:{}, topic:"", size:10, seats:[], list:[], mine:[], history:[], title:"", intro:"", tab:"panel", mood:"normal", vote:{}, voice:true, voiceOk:true, target:"", busy:false, report:null, reportLong:false, lastSpeaker:"" };
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 const md = s => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
@@ -479,8 +502,8 @@ $("topic").addEventListener("keydown", e => { if (e.key === "Enter") $("startBtn
 // ===================== BEGIN =====================
 async function begin(topic){
   stopAll();
-  S.topic = topic; S.won = {}; S.list = []; S.mine = []; S.history = []; S.report = null; S.target = ""; S.lastSpeaker = ""; S.tab = "panel";
-  show("debate");
+  S.topic = topic; S.won = {}; S.list = []; S.mine = []; S.history = []; S.report = null; S.target = ""; S.lastSpeaker = ""; S.tab = "panel"; S.mood = "normal"; S.vote = {};
+  show("debate"); paintMood();
   $("feed").innerHTML = ""; $("list").innerHTML = ""; $("boardTitle").textContent = "Tonight's Specials"; $("boardIntro").textContent = ""; $("boardFoot").textContent = "";
   $("feltTitle").textContent = topic;
   drawSeats(); drawWho(); paintTabs(); hideErr("debateErr");
@@ -534,7 +557,11 @@ function drawList(flashName){
 }
 // Tags that explain each pick: on Your List, compared with the panel; on the Panel's List, picks the visitor changed.
 function badgeFor(x, i, mine){
-  if (!mine) return S.won[norm(x.name)] ? `<span class="badge won">★ You changed this</span>` : "";
+  if (!mine) {
+    const v = S.vote[norm(x.name)];
+    const vb = v === "new" ? `<span class="badge new">NEW in the vote</span>` : v > 0 ? `<span class="badge up">▲ ${v} in the vote</span>` : v < 0 ? `<span class="badge down">▼ ${-v} in the vote</span>` : "";
+    return (S.won[norm(x.name)] ? `<span class="badge won">★ You changed this</span>` : "") + vb;
+  }
   const j = findIdx(S.list, x.name);
   if (j < 0) return `<span class="badge only">Only on your list</span>`;
   if (j === i) return `<span class="badge same">Same as panel</span>`;
@@ -559,6 +586,7 @@ const findIdx = (arr, name) => arr.findIndex(x => sameName(x.name, name));
 
 function applyChange(c){
   if (!c || c.type === "none") return;
+  S.vote = {};
   const L = S.list, size = S.size;
   if (c.type === "move") {
     const i = findIdx(L, c.item); if (i < 0) return;
@@ -601,7 +629,7 @@ async function move(act){
   }
   setBusy(true, act === "whatabout" ? "The panel is putting it to a vote…" : "The panel is huddling…");
   try {
-    const r = await post("/api/ranking", { part:"turn", topic:S.topic, size:S.size, seats:S.seats.map(s => ({ role:s.role, name:s.name })), list:S.list, mine:S.mine, history:S.history, action:act, text, target }, 70000);
+    const r = await post("/api/ranking", { part:"turn", topic:S.topic, size:S.size, seats:S.seats.map(s => ({ role:s.role, name:s.name })), list:S.list, mine:S.mine, history:S.history, action:act, text, target, mood:S.mood }, 70000);
     setBusy(false);
     say(r.replies || [], () => {
       if (r.change && r.change.type !== "none") applyChange(r.change);
@@ -609,6 +637,47 @@ async function move(act){
       if (act === "whatabout") { if (S.tab === "panel") toast("It's on Your List too. Move it where you want."); }
     });
   } catch (e) { setBusy(false); showErr("debateErr", errText(e)); }
+}
+
+// ===================== JUST LISTEN =====================
+document.querySelectorAll(".listenBtns button").forEach(b => b.onclick = () => listen(b.dataset.mode));
+function paintMood(){
+  document.querySelectorAll(".listenBtns button").forEach(b => b.classList.toggle("on", (b.dataset.mode === "heat" && S.mood === "heat") || (b.dataset.mode === "chill" && S.mood === "chill")));
+  $("moodLine").innerHTML = S.mood === "heat" ? "Table mood: <b>🔥 Heated</b>. It stays this way, even when you jump in, until you tap Keep It Chill." : S.mood === "chill" ? "Table mood: <b>🛋️ Chill</b>. It stays this way, even when you jump in, until you tap Turn Up the Heat." : "";
+}
+async function listen(mode){
+  if (S.busy) return;
+  if (!S.list.length) { toast("Wait for the list to hit the chalkboard first"); return; }
+  hideErr("debateErr");
+  stopAudio(true);
+  if (mode === "heat" || mode === "chill") { S.mood = mode; paintMood(); }
+  const label = { round:"🍻 Another round!", heat:"🔥 Turning up the heat!", chill:"🛋️ Keeping it chill.", vote:"🗳️ Time for the Final Vote!" }[mode];
+  addCard({ verdict:true, text:label });
+  S.history.push({ who:"Visitor (just listening)", text:label });
+  setBusy(true, mode === "vote" ? "The panel is casting its votes…" : mode === "heat" ? "The panel is rolling up its sleeves…" : mode === "chill" ? "The panel is getting comfortable…" : "The panel is pouring another round…");
+  try {
+    const r = await post("/api/ranking", { part:"listen", topic:S.topic, size:S.size, seats:S.seats.map(s => ({ role:s.role, name:s.name })), list:S.list, history:S.history, mode, mood:S.mood }, 90000);
+    setBusy(false);
+    say(r.replies || [], () => { if (mode === "vote") applyVote(r); });
+  } catch (e) { setBusy(false); showErr("debateErr", errText(e)); }
+}
+// The Final Vote: show the new ranking and mark every pick that moved.
+function applyVote(r){
+  const next = Array.isArray(r.list) ? r.list.filter(x => x && x.name) : [];
+  if (next.length >= Math.min(S.size, 8)) {
+    const old = S.list.slice(); S.vote = {};
+    let moved = 0;
+    next.forEach((x, i) => {
+      const j = findIdx(old, x.name);
+      if (j < 0) { S.vote[norm(x.name)] = "new"; moved++; }
+      else { if (j !== i) { S.vote[norm(x.name)] = j - i; moved++; } if (!x.why) x.why = old[j].why; if (!x.fact) x.fact = old[j].fact; }
+    });
+    S.list = next;
+    S.history.push({ who:"The list after the Final Vote", text: S.list.map((x, i) => `#${i + 1} ${x.name}`).join(", ") });
+    S.tab = "panel"; paintTabs(); drawList();
+    if (!moved) toast("The vote is in: the list holds as is");
+  }
+  if (r.verdict) { addCard({ verdict:true, text:r.verdict }); S.history.push({ who:"Verdict", text:r.verdict }); }
 }
 
 // ===================== TALKING (one panelist at a time) =====================
@@ -800,7 +869,7 @@ function confirmSoft(msg){ const now = Date.now(); if (now - softAsked < 4000) {
 
 // ===================== HELPERS =====================
 function show(id){ ["setup","debate","lastcall"].forEach(s => $(s).classList.toggle("hidden", s !== id)); toTop(); }
-function setBusy(on, txt){ S.busy = on; $("busy").classList.toggle("hidden", !on); if (txt) $("busyTxt").textContent = txt; document.querySelectorAll(".moveBtns button,#lastCallBtn").forEach(b => b.disabled = on); }
+function setBusy(on, txt){ S.busy = on; $("busy").classList.toggle("hidden", !on); if (txt) $("busyTxt").textContent = txt; document.querySelectorAll(".moveBtns button,.listenBtns button,#lastCallBtn").forEach(b => b.disabled = on); }
 function showErr(id, t){ const e = $(id); e.textContent = t; e.classList.remove("hidden"); }
 function hideErr(id){ $(id).classList.add("hidden"); }
 async function copy(t, msg){ try { await navigator.clipboard.writeText(t); toast(msg); } catch (e) { const a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand("copy"); toast(msg); } catch (x) { toast("Couldn't copy. Select the text and copy it instead"); } a.remove(); } }
