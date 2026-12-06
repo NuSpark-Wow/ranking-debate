@@ -4,6 +4,8 @@
 //   build    { topic, size, seats:[{role,name}] }                      -> first list + each panelist's opening reaction
 //   turn     { topic, size, seats, list, mine, history, action, text, target }
 //            action = challenge | debate | whatabout | ask
+//   listen   { topic, size, seats, list, history, mode, mood }      -> Just Listen: the panel talks on its own
+//            mode = round | heat | chill | vote   (vote = The Final Vote: the panel re-ranks the list)
 //   lastcall { topic, size, seats, list, mine, history, long }        -> the Last Call report (long = double length)
 //   blend    { topic, report, other }                                  -> Gain Another Perspective: blends another AI's notes in
 // Env: ANTHROPIC_API_KEY (required), CLAUDE_MODEL (default Sonnet), CLAUDE_CHECK_MODEL (default Haiku), WEB_SEARCH (set 0 to turn off fact search)
@@ -45,6 +47,13 @@ function cleanSeats(raw) {
   return out;
 }
 const sizeOf = b => (Number(b.size) === 25 ? 25 : 10);
+// Table mood, set by the Just Listen buttons. It carries into every later turn.
+const MOODS = {
+  normal: "",
+  heat: "TABLE MOOD: TURNED UP. The panel is fired up: sharper disagreements, bolder opinions, quick comebacks, friendly interrupting (\"Hold on, hold on...\"), and nobody gives ground easily. Still a warm, family-friendly tavern table: tease ideas, never people, no insults.",
+  chill: "TABLE MOOD: KEEP IT CHILL. A relaxed, easygoing talk, like old friends swapping stories by the fire. Gentle agreeing and disagreeing, fond memories, a little humor, no pressure. Slower pace, warm tone."
+};
+const moodOf = b => (MOODS[b.mood] !== undefined ? b.mood : "normal");
 
 // ---------- tool shapes ----------
 const ITEM = {
@@ -106,6 +115,30 @@ const TURN_TOOL = {
       verdict: { type: "string", description: "One short line summing up what happened, like 'The panel voted 3-1: it's in at #7!' or 'Two of four agree, so it stays put.'" }
     },
     required: ["replies", "change", "verdict"]
+  }
+};
+const LISTEN_TOOL = {
+  name: "panel_talks",
+  description: "The panel keeps the conversation going on its own while the visitor listens.",
+  input_schema: {
+    type: "object",
+    properties: {
+      replies: { type: "array", minItems: 4, maxItems: 6, items: LINE, description: "4-6 lines of the panel talking to EACH OTHER, in speaking order. Every seat speaks at least once. Each line reacts to what was just said." }
+    },
+    required: ["replies"]
+  }
+};
+const VOTE_TOOL = {
+  name: "final_vote",
+  description: "The Final Vote: the panel re-ranks its list after the night's debate.",
+  input_schema: {
+    type: "object",
+    properties: {
+      replies: { type: "array", minItems: 4, maxItems: 4, items: LINE, description: "Exactly 4 short vote speeches, one per seat (historian, stats, superfan, contrarian): which pick each one wants moved up or down, or kept, and why. 1-2 sentences each." },
+      list: { type: "array", items: ITEM, description: "The panel's FINAL list after the vote, ranked #1 first, the same number of picks as now. Keep the existing picks and their exact names; move picks only where the debate tonight earned it (usually 2-5 moves). Swap a pick out only if the talk at the table strongly supports it." },
+      verdict: { type: "string", description: "One short line on the result, like 'The votes are in: two picks moved up, one slid down, and #1 holds!'" }
+    },
+    required: ["replies", "list", "verdict"]
   }
 };
 const LASTCALL_TOOL = {
@@ -177,6 +210,7 @@ THE PANEL TONIGHT:
 ${seatText(seats)}
 ${GROUND_RULES}
 THE VISITOR'S MOVE: ${moves}
+${MOODS[moodOf(b)]}
 Keep it lively: panelists can react to each other ("Oh, come on, ${seats[0].name}..."), use first names, and stay in character. Respect a good argument from the visitor; it's fun when the visitor wins a point. Use exact pick names from the list when changing it. Then call panel_responds.`;
   const user = `THE PANEL'S LIST NOW:\n${listText(b.list)}\n\nTHE VISITOR'S OWN LIST:\n${listText(b.mine)}\n\nRECENT TALK AT THE TABLE:\n${historyText(b.history)}\n\nTHE VISITOR SAYS (${action}): ${text}`;
   const check = i => i && Array.isArray(i.replies) && i.replies.length >= 1 && i.change;
@@ -190,6 +224,35 @@ Keep it lively: panelists can react to each other ("Oh, come on, ${seats[0].name
     if (change.type === "remove" && c.replace && c.replace.name) change.replace = { name: clip(c.replace.name, 120), why: clip(c.replace.why, 240), fact: clip(c.replace.fact, 200) };
   }
   return { replies: cleanLines(out.replies, 4), change, verdict: clip(out.verdict, 200) };
+}
+
+async function listen(b) {
+  const size = sizeOf(b), seats = cleanSeats(b.seats), topic = clip(b.topic, 160);
+  const mode = ["round", "heat", "chill", "vote"].includes(b.mode) ? b.mode : "round";
+  const mood = mode === "heat" ? "heat" : mode === "chill" ? "chill" : moodOf(b);
+  const head = `You run THE RANKING DEBATE, a round table at a cozy tavern. Topic: "${topic}" (Top ${size}).
+THE PANEL TONIGHT:
+${seatText(seats)}
+${GROUND_RULES}
+${MOODS[mood]}
+THE VISITOR IS SITTING BACK AND LISTENING, so the panelists talk to each other (first names are fine), not to the visitor. Never repeat a point or a fact already used at the table: bring new picks, new angles and new facts.`;
+  const user = `THE PANEL'S LIST NOW:\n${listText(b.list)}\n\nTHE TALK SO FAR:\n${historyText(b.history, 30)}`;
+  if (mode === "vote") {
+    const system = head + `
+IT'S THE FINAL VOTE: each panelist casts a vote on how the list should finally stand, based on everything said tonight (including the visitor's points). Then give the final ranked list. Use exact pick names from the current list. Then call final_vote.`;
+    const check = i => i && Array.isArray(i.replies) && i.replies.length >= 2 && Array.isArray(i.list) && i.list.length >= Math.min(size, 8);
+    const out = await tryTwice(m => callTool(system, VOTE_TOOL, user, size === 25 ? 5000 : 3000, check, m, false));
+    return { replies: cleanLines(out.replies, 4), list: cleanList(out.list, size), verdict: clip(out.verdict, 200) };
+  }
+  const job = {
+    round: "ANOTHER ROUND: pick up the debate where it left off and take it somewhere new: a pick that hasn't been argued yet, a matchup between two picks, or a pick that might be ranked too high or too low.",
+    heat: "TURN UP THE HEAT: the panel takes the hottest disagreement at the table and goes at it harder, with bold claims and quick comebacks.",
+    chill: "KEEP IT CHILL: the panel settles in for a relaxed chat about the list: favorite memories, fun stories behind the picks, and easy back-and-forth."
+  }[mode];
+  const system = head + `\n${job} Then call panel_talks.`;
+  const check = i => i && Array.isArray(i.replies) && i.replies.length >= 2;
+  const out = await tryTwice(m => callTool(system, LISTEN_TOOL, user, 2500, check, m, false));
+  return { replies: cleanLines(out.replies, 6), mood };
 }
 
 async function lastcall(b) {
@@ -298,6 +361,7 @@ module.exports = async (req, res) => {
   try {
     if (body.part === "build") return res.json(await build(body));
     if (body.part === "turn") return res.json(await turn(body));
+    if (body.part === "listen") return res.json(await listen(body));
     if (body.part === "lastcall") return res.json(await lastcall(body));
     if (body.part === "blend") return res.json(await blend(body));
     return res.status(400).json({ error: "unknown_part" });
