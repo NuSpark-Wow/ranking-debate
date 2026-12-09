@@ -524,6 +524,14 @@ input.txt:focus,textarea.txt:focus{outline:2px solid var(--amber);border-color:t
 .moveBtns button span{display:block;font-size:12px;font-weight:600;color:var(--muted)}
 .moveBtns button:hover{border-color:var(--candle)}
 .moveBtns .ch{background:#5a2c22}.moveBtns .db{background:#4d311d}.moveBtns .wa{background:var(--felt)}.moveBtns .ak{background:#3a3020}
+.sayRow{display:flex;align-items:flex-end;gap:8px;width:100%;max-width:100%;min-width:0;background:#1f140c;border:2px solid var(--line);border-radius:32px;padding:6px 6px 6px 18px}
+.sayRow:focus-within{border-color:var(--amber);box-shadow:0 0 0 2px rgba(255,210,122,.18)}
+.sayRow textarea.txt{display:block;flex:1 1 auto;width:auto;min-width:0;max-width:100%;border:0;background:transparent;border-radius:0;padding:9px 0;line-height:1.4;resize:none;overflow-y:auto;max-height:130px;outline:none}
+.sayRow textarea.txt:focus{outline:none}
+.sendBtn{flex:0 0 auto;width:44px;height:44px;border-radius:50%;border:0;background:var(--amber);color:#1f140c;font-size:20px;font-weight:900;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.sendBtn:hover{filter:brightness(1.08)}
+.sendBtn:disabled{opacity:.5}
+.sendHint{font-size:12px;color:var(--muted);margin:6px 2px 0}
 .who4{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center;font-size:14px;color:var(--muted)}
 .who4 .chip{padding:5px 11px;font-size:13px}
 .listen{margin-top:14px;border-top:1px dashed var(--line);padding-top:12px}
@@ -604,6 +612,7 @@ pre.prompt{white-space:pre-wrap;background:#1f140c;border:1px solid var(--line);
       <div class="chips" id="starters"></div>
       <label class="lbl" for="topic">Or type your own topic</label>
       <p class="ex">Examples: best sitcoms of all time · greatest NBA players · best pizza styles · most important inventions of the 1900s</p>
+      <p class="ex">Local lists work too. Just add your city or state, like “best burgers in [your city]”.</p>
       <input class="txt" id="topic" type="text" maxlength="150" autocomplete="off">
     </div>
     <div class="step">
@@ -646,7 +655,11 @@ pre.prompt{white-space:pre-wrap;background:#1f140c;border:1px solid var(--line);
         <div class="move noprint" id="moveBox">
           <h3>Your move</h3>
           <p class="ex">Examples: “Seinfeld belongs at #1, not #3” · “What about The Office?” · “Nostalgia isn't a stat!” · “Why is that one so high?”</p>
-          <textarea class="txt" id="say" rows="2" maxlength="600"></textarea>
+          <div class="sayRow">
+            <textarea class="txt" id="say" rows="1" maxlength="600" enterkeyhint="send" aria-label="Your move"></textarea>
+            <button class="sendBtn" id="sayGo" type="button" aria-label="Send to the table">➤</button>
+          </div>
+          <p class="sendHint">Tap ➤ or press Enter to send. Or pick one of the four moves below.</p>
           <div class="who4" id="who4"></div>
           <div class="moveBtns">
             <button class="ch" type="button" data-act="challenge">⚔️ Challenge<span>Argue a pick or its spot</span></button>
@@ -869,6 +882,19 @@ function applyChange(c){
 
 // ===================== YOUR MOVE =====================
 document.querySelectorAll(".moveBtns button").forEach(b => b.onclick = () => move(b.dataset.act));
+// Enter / ➤ sends: picks the move from what was typed
+function autoMove(){
+  const t = $("say").value.trim();
+  if (!t) { toast("Type your argument first"); $("say").focus(); return; }
+  if (S.target) return move("debate");
+  if (/^what about\b/i.test(t)) return move("whatabout");
+  if (/\?\s*$/.test(t)) return move("ask");
+  move("challenge");
+}
+function growSay(){ const t = $("say"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 130) + "px"; }
+$("say").addEventListener("input", growSay);
+$("say").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); autoMove(); } });
+$("sayGo").onclick = autoMove;
 async function move(act){
   if (S.busy) return;
   if (!S.list.length) { toast("Wait for the list to hit the chalkboard first"); return; }
@@ -881,7 +907,7 @@ async function move(act){
   const label = { challenge:"Challenge", debate:"Debate Back" + (target ? " → " + seatOf(target).name : ""), whatabout:"What About…", ask:"Question" }[act];
   addCard({ me:true, tag:label, text });
   S.history.push({ who:"Visitor (" + label + ")", text });
-  $("say").value = "";
+  $("say").value = ""; growSay();
   if (act === "whatabout" && findIdx(S.mine, text) < 0) {
     S.mine.push({ name: text.replace(/^what about\s*/i, "").replace(/[?!.]+$/, "").slice(0, 100), why:"Your pick.", fact:"" });
     if (S.mine.length > S.size) S.mine.splice(S.mine.length - 2, 1);
@@ -1128,7 +1154,7 @@ function confirmSoft(msg){ const now = Date.now(); if (now - softAsked < 4000) {
 
 // ===================== HELPERS =====================
 function show(id){ ["setup","debate","lastcall"].forEach(s => $(s).classList.toggle("hidden", s !== id)); toTop(); }
-function setBusy(on, txt){ S.busy = on; $("busy").classList.toggle("hidden", !on); if (txt) $("busyTxt").textContent = txt; document.querySelectorAll(".moveBtns button,.listenBtns button,#lastCallBtn").forEach(b => b.disabled = on); }
+function setBusy(on, txt){ S.busy = on; $("busy").classList.toggle("hidden", !on); if (txt) $("busyTxt").textContent = txt; document.querySelectorAll(".moveBtns button,.listenBtns button,#lastCallBtn,#sayGo").forEach(b => b.disabled = on); }
 function showErr(id, t){ const e = $(id); e.textContent = t; e.classList.remove("hidden"); }
 function hideErr(id){ $(id).classList.add("hidden"); }
 async function copy(t, msg){ try { await navigator.clipboard.writeText(t); toast(msg); } catch (e) { const a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand("copy"); toast(msg); } catch (x) { toast("Couldn't copy. Select the text and copy it instead"); } a.remove(); } }
