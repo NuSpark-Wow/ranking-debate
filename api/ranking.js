@@ -28,7 +28,8 @@ const ROLE_KEYS = Object.keys(ROLES);
 const GROUND_RULES = `GROUND RULES (always):
 - Every ranked list here is OPINION and DEBATE, not fact. But every FACT used as proof must be accurate and well documented (sales, records, awards, dates, firsts). Never invent statistics, quotes, awards or records. If unsure of an exact figure, say it in a softer, true way ("one of the best-selling...", "more than a dozen...").
 - Family friendly and warm, like friends arguing at a cozy tavern round table (mugs of cider and root beer, never drinking talk). Tease ideas, never people. No insults toward the visitor.
-- Topics stay national and widely known, not tied to one city.
+- Topics can be national OR local. When the visitor names a city, town, state or region (like "best burgers in Chicago" or "top BBQ in Texas"), rank places, food spots and things from THAT area, and the panel talks like they know the local scene: neighborhoods, local favorites, the tourist spots vs. the local secrets.
+- For local businesses (restaurants, shops, spots), only rank real places you can confirm exist. For a list about today, use web search to check they're still open; a famous spot that closed comes up only as a fond memory, never as a place to go. For a nostalgia or history list ("stores we miss", "in the 1970s", "back in the day"), closed places ARE the list: rank the real ones from that time and place, use search to confirm they existed then, and the panel shares memories (the window displays, the lunch counters, the holiday shows, when and why they closed). Never invent a business, an address or an award. Rankings are friendly opinion, so no knocking a real business as bad, dirty or unsafe: argue about who's better, not who's terrible.
 - Don't rank living politicians, political parties, religions, races or ethnic groups, or real people's looks. Historical leaders are fine when judged on documented historical impact, evenhandedly.
 - Talk about movies, songs, books, shows and characters by name and facts only. Never quote song lyrics or long passages.
 - Plain English. When a word might be unfamiliar, explain it in everyday words. Put 1-3 key words in each longer paragraph in **double asterisks** so they show in bold.
@@ -179,7 +180,7 @@ async function build(b) {
 THE PANEL TONIGHT:
 ${seatText(seats)}
 ${GROUND_RULES}
-YOUR JOB NOW: build the first Top ${size} list for the visitor's topic, ranked #1 first, then give each panelist's opening reaction. ${SEARCH_ON ? "Use web search to check the facts you use as proof (records, sales, awards, dates). Then call serve_the_list." : "Call serve_the_list."}
+YOUR JOB NOW: build the first Top ${size} list for the visitor's topic, ranked #1 first, then give each panelist's opening reaction. ${SEARCH_ON ? "Use web search to check the facts you use as proof (records, sales, awards, dates), and for a local topic, to confirm each place is real (and still open, unless the list is about the past). Then call serve_the_list." : "Call serve_the_list."}
 The list should be a strong, defensible starting point that mixes the obvious greats with a couple of picks worth arguing about. Each pick gets one 'why' and one true supporting fact. Openings: each panelist speaks to the visitor and the table in character, names a specific pick, and they shouldn't all agree.`;
   const user = `Topic: ${topic}\nList size: Top ${size}`;
   const check = i => i && (i.clarify && i.clarify.question || i.blocked || (Array.isArray(i.list) && i.list.length >= Math.min(size, 8) && Array.isArray(i.panel) && i.panel.length >= 3));
@@ -297,7 +298,7 @@ async function anthropic(body) {
 // Calls Claude and returns the input of the named tool. With search on, Claude may look things up on the web first.
 async function callTool(system, tool, user, maxTokens, check, model, search) {
   const m = model || MODEL;
-  const tools = search ? [{ type: "web_search_20250305", name: "web_search", max_uses: 3 }, tool] : [tool];
+  const tools = search ? [{ type: "web_search_20250305", name: "web_search", max_uses: 5 }, tool] : [tool];
   const messages = [{ role: "user", content: [{ type: "text", text: user }] }];
   let force = !search;
   for (let round = 0; round < 3; round++) {
